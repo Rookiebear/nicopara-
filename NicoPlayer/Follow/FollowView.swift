@@ -5,6 +5,9 @@ import SwiftUI
 struct FollowView: View {
     @Environment(AccountStore.self) private var account
     @Environment(FollowStore.self) private var store
+    @State private var kind = FollowFeedKind.video
+
+    private var timeline: FollowStore.Paged<FollowUpload> { store[timeline: kind] }
 
     var body: some View {
         Group {
@@ -24,13 +27,14 @@ struct FollowView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                 followingBar
+                kindBar
                 ForEach(days) { day in
                     Section {
                         ForEach(day.uploads) { upload in
                             FollowUploadRow(upload: upload, isUnread: store.isUnread(upload))
                                 .onAppear {
-                                    if upload.id == store.uploads.items.last?.id {
-                                        Task { await store.loadMoreUploads(account.client) }
+                                    if upload.id == timeline.items.last?.id {
+                                        Task { await store.loadMoreUploads(account.client, kind) }
                                     }
                                 }
                         }
@@ -38,20 +42,43 @@ struct FollowView: View {
                         dayHeader(day.date)
                     }
                 }
-                ListFooter(state: store.uploads, empty: "关注的 UP 主最近没有投稿")
+                ListFooter(state: timeline, empty: "关注的 UP 主最近没有投稿")
             }
         }
         .refreshable {
-            await store.refreshUploads(account.client)
-            store.markSeen()
+            await store.refreshUploads(account.client, kind)
+            markSeen()
             await store.refreshFollowing(account.client)
         }
-        .onAppear { store.markSeen() }
-        .task(id: account.client.userSession) {
-            await store.loadUploadsIfNeeded(account.client)
-            store.markSeen()
+        .onAppear { markSeen() }
+        .task(id: LoadKey(session: account.client.userSession, kind: kind)) {
+            await store.loadUploadsIfNeeded(account.client, kind)
+            markSeen()
             await store.loadFollowingIfNeeded(account.client)
         }
+    }
+
+    private struct LoadKey: Equatable {
+        var session: String?
+        var kind: FollowFeedKind
+    }
+
+    /// 未読は動画だけで数えるので、動画を表示しているときだけ見たことにする。
+    private func markSeen() {
+        if kind == .video { store.markSeen() }
+    }
+
+    /// 表示する種類の切り替え。
+    private var kindBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(FollowFeedKind.allCases, id: \.self) { option in
+                    FilterChip(title: option.label, isSelected: option == kind) { kind = option }
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .padding(.bottom, 8)
     }
 
     // MARK: フォロー相手
@@ -106,7 +133,7 @@ struct FollowView: View {
     private var days: [Day] {
         let calendar = Calendar.current
         var result: [Day] = []
-        for upload in store.uploads.items {
+        for upload in timeline.items {
             let date = upload.postedAt.map(calendar.startOfDay(for:)) ?? result.last?.date ?? .distantPast
             if let index = result.firstIndex(where: { $0.date == date }) {
                 result[index].uploads.append(upload)
@@ -188,6 +215,18 @@ private struct ListFooter<Item>: View {
     }
 }
 
+private extension FollowFeedKind {
+    var label: String {
+        switch self {
+        case .video: L("视频")
+        case .shortVideo: L("短视频")
+        case .live: L("直播")
+        case .publish: L("投稿内容")
+        case .all: L("全部")
+        }
+    }
+}
+
 /// 新着の1件。左に投稿者のアイコン、右に名前と時刻、その下に動画のカード。
 private struct FollowUploadRow: View {
     let upload: FollowUpload
@@ -225,7 +264,7 @@ private struct FollowUploadRow: View {
                             .fixedSize()
                     }
                 }
-                Text("投稿了视频").font(.footnote).foregroundStyle(Theme.secondaryText)
+                Text(verbatim: upload.message ?? L("投稿了视频")).font(.footnote).foregroundStyle(Theme.secondaryText)
                 card.padding(.top, 4)
             }
         }
@@ -240,9 +279,18 @@ private struct FollowUploadRow: View {
         UserIcon(url: upload.uploaderIconURL, size: 40).frame(width: 44, height: 44).contentShape(.rect)
     }
 
+    /// 動画はアプリの中で、生放送やイラストなどはサイトのページで開く。
+    @ViewBuilder private func link(@ViewBuilder label: () -> some View) -> some View {
+        if let video = upload.videoID {
+            NavigationLink(value: video, label: label)
+        } else if let url = upload.url {
+            Link(destination: url, label: label)
+        }
+    }
+
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NavigationLink(value: upload.videoID) {
+            link {
                 Theme.surface
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .overlay { CoverImage(url: upload.thumbnailURL) }
@@ -257,7 +305,7 @@ private struct FollowUploadRow: View {
             .accessibilityHidden(true) // 下の題名のリンクと同じ行き先
 
             HStack(alignment: .top, spacing: 0) {
-                NavigationLink(value: upload.videoID) {
+                link {
                     Text(verbatim: upload.title)
                         .font(.subheadline)
                         .foregroundStyle(Theme.text)
@@ -268,7 +316,7 @@ private struct FollowUploadRow: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                VideoMenu(id: upload.videoID, title: upload.title)
+                if let video = upload.videoID { VideoMenu(id: video, title: upload.title) }
             }
         }
         .background(Theme.surface)

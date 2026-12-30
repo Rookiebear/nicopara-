@@ -17,7 +17,14 @@ final class FollowStore {
     }
 
     private(set) var uploads = Paged<FollowUpload>()
+    /// 動画以外の種類の新着。未読の数は動画(``uploads``)だけで数える。
+    private var otherTimelines: [FollowFeedKind: Paged<FollowUpload>] = [:]
     private(set) var following = Paged<NicoUser>()
+
+    private(set) subscript(timeline kind: FollowFeedKind) -> Paged<FollowUpload> {
+        get { kind == .video ? uploads : otherTimelines[kind] ?? Paged() }
+        set { if kind == .video { uploads = newValue } else { otherTimelines[kind] = newValue } }
+    }
     private var session: String?
 
     /// この日時より新しい投稿を未読とする。フォロー新着を開くと進む。
@@ -83,19 +90,19 @@ final class FollowStore {
 
     // MARK: 更新列表
 
-    func loadUploadsIfNeeded(_ client: NicoClient) async {
+    func loadUploadsIfNeeded(_ client: NicoClient, _ kind: FollowFeedKind = .video) async {
         resetIfLoginChanged(client)
-        if !uploads.loaded { await refreshUploads(client) }
+        if !self[timeline: kind].loaded { await refreshUploads(client, kind) }
     }
 
-    func refreshUploads(_ client: NicoClient) async {
-        await load(\.uploads, reset: true) { try await client.followFeed().pair }
+    func refreshUploads(_ client: NicoClient, _ kind: FollowFeedKind = .video) async {
+        await load(\.[timeline: kind], reset: true) { try await client.followFeed(kind).pair }
     }
 
-    func loadMoreUploads(_ client: NicoClient) async {
-        guard uploads.canLoadMore else { return }
-        let cursor = uploads.cursor
-        await load(\.uploads, reset: false) { try await client.followFeed(cursor: cursor).pair }
+    func loadMoreUploads(_ client: NicoClient, _ kind: FollowFeedKind = .video) async {
+        let list = self[timeline: kind]
+        guard list.canLoadMore else { return }
+        await load(\.[timeline: kind], reset: false) { try await client.followFeed(kind, cursor: list.cursor).pair }
     }
 
     // MARK: 关注列表
@@ -121,6 +128,7 @@ final class FollowStore {
         following.items.removeAll { $0.id == user.id }
         if isFollowing, following.loaded { following.items.insert(user, at: 0) }
         uploads.loaded = false
+        otherTimelines = [:]
     }
 
     // MARK: -
@@ -129,6 +137,7 @@ final class FollowStore {
         guard client.userSession != session else { return }
         session = client.userSession
         uploads = Paged()
+        otherTimelines = [:]
         following = Paged()
         lastCheck = nil
         markedSince = nil

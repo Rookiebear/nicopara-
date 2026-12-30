@@ -30,13 +30,27 @@ private func fixture(_ name: String) throws -> Data {
         let page = try FollowFeedPage.parse(fixture("activities-user"))
         #expect(page.uploads.count == 3)
         let first = try #require(page.uploads.first)
-        #expect(first.videoID.rawValue == "sm46980459")
+        #expect(first.videoID?.rawValue == "sm46980459")
+        #expect(first.message == "動画を投稿しました")
         #expect(first.title == "ゆかりわんこの大発掘！　その２【超大発掘】")
         #expect(first.duration == 428)
         #expect(first.uploaderName == "もがが")
         #expect(first.uploaderType == "user")
         #expect(first.postedAt != nil)
         #expect(page.nextCursor?.isEmpty == false)
+    }
+
+    @Test func feedKeepsNonVideosAsLinks() throws {
+        let body = Data(#"""
+        {"code":"ok","activities":[{"id":"a1","message":{"text":"生放送を開始しました"},"thumbnailUrl":null,
+          "content":{"type":"program","id":"lv1","title":"テスト放送","url":"https://live.nicovideo.jp/watch/lv1",
+                     "startedAt":"2020-01-02T03:04:05+09:00"},
+          "createdAt":"2020-01-02T03:04:05+09:00","actor":{"id":"1","type":"user","name":"配信者","iconUrl":null}}]}
+        """#.utf8)
+        let item = try #require(try FollowFeedPage.parse(body).uploads.first)
+        #expect(item.videoID == nil)
+        #expect(item.url?.host() == "live.nicovideo.jp")
+        #expect(item.message == "生放送を開始しました")
     }
 
     @Test func feedNeedsLogin() throws {

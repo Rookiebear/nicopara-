@@ -26,11 +26,27 @@ public struct FollowingPage: Sendable, Equatable {
     public var nextCursor: String?
 }
 
+/// フォロー新着の種類。サイトの「表示切替」と同じ。
+public enum FollowFeedKind: String, Sendable, CaseIterable {
+    case video
+    case shortVideo = "short_video"
+    /// 生放送の予約と開始。
+    case live
+    /// 動画のほか、イラストやマンガなども含む投稿。
+    case publish
+    case all
+}
+
 /// A video upload from someone the user follows (`api.feed.nicovideo.jp` activities).
 public struct FollowUpload: Sendable, Equatable, Identifiable {
     /// Activity ID, unique per feed entry.
     public var id: String
-    public var videoID: VideoID
+    /// アプリで開ける動画のとき。生放送やイラストなどではnil。
+    public var videoID: VideoID?
+    /// 動画でないものを開くための、サイトのページ。
+    public var url: URL?
+    /// 「動画を投稿しました」など、サイトが付ける説明。
+    public var message: String?
     public var title: String
     public var thumbnailURL: URL?
     public var duration: Int?
@@ -118,6 +134,7 @@ extension FollowFeedPage {
                 var type: String
                 var id: String
                 var title: String
+                var url: URL?
                 var startedAt: Date?
                 var video: Video?
             }
@@ -127,7 +144,9 @@ extension FollowFeedPage {
                 var name: String
                 var iconUrl: URL?
             }
+            struct Message: Decodable { var text: String? }
             var id: String
+            var message: Message?
             var thumbnailUrl: URL?
             var content: Content
             var createdAt: Date?
@@ -149,10 +168,14 @@ extension FollowFeedPage {
             throw NicoError.api(errorCode: response.code.uppercased(), reasonCode: nil)
         }
         let uploads = (response.activities?.elements ?? []).compactMap { activity -> FollowUpload? in
-            guard activity.content.type == "video", let videoID = VideoID(parsing: activity.content.id) else { return nil }
+            let content = activity.content
+            let videoID = content.type == "video" || content.type == "shortVideo" ? VideoID(parsing: content.id) : nil
+            guard videoID != nil || content.url != nil else { return nil }
             return FollowUpload(
                 id: activity.id,
                 videoID: videoID,
+                url: content.url,
+                message: activity.message?.text,
                 title: activity.content.title,
                 thumbnailURL: activity.thumbnailUrl,
                 duration: activity.content.video?.duration,
@@ -194,9 +217,9 @@ extension NicoClient {
     }
 
     /// Latest uploads from everyone the logged-in user follows, newest first (the site's
-    /// follow timeline, videos only). Needs login.
-    public func followFeed(cursor: String? = nil) async throws -> FollowFeedPage {
-        var components = URLComponents(string: "https://api.feed.nicovideo.jp/v1/activities/followings/video")!
+    /// follow timeline, videos only unless `kind` says otherwise). Needs login.
+    public func followFeed(_ kind: FollowFeedKind = .video, cursor: String? = nil) async throws -> FollowFeedPage {
+        var components = URLComponents(string: "https://api.feed.nicovideo.jp/v1/activities/followings/\(kind.rawValue)")!
         components.queryItems = [.init(name: "context", value: "my_timeline")]
         if let cursor { components.queryItems?.append(.init(name: "cursor", value: cursor)) }
         return try await getNVAPI(components.url!) { try FollowFeedPage.parse($0) }
