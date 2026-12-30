@@ -149,6 +149,11 @@ struct DanmakuSettingsForm: View {
                     Text("中").tag(NGLevel.medium)
                     Text("强").tag(NGLevel.strong)
                 }
+                NavigationLink {
+                    NGWordsView()
+                } label: {
+                    LabeledContent("屏蔽词") { Text(verbatim: "\(settings.ngWords.count)") }
+                }
                 Toggle("同步账号屏蔽设置", isOn: $settings.syncAccountNG)
             }
         }
@@ -167,4 +172,72 @@ struct DanmakuSettingsForm: View {
             Slider(value: value, in: range, step: step)
         }
     }
+}
+
+/// 端末内のNGワードの追加、一覧、削除。
+private struct NGWordsView: View {
+    @Environment(AppSettings.self) private var settings
+    @State private var draft = ""
+    @FocusState private var isEditing: Bool
+
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 大文字と小文字、全角と半角だけが違う言葉は、同じものとして扱う。
+    private var isDuplicate: Bool {
+        let folded = DanmakuFilter.folded(draft)
+        return settings.ngWords.contains { DanmakuFilter.folded($0) == folded }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField("输入屏蔽词", text: $draft)
+                        .focused($isEditing)
+                        .submitLabel(.done)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .onSubmit(add)
+                    Button("添加", action: add).disabled(trimmed.isEmpty || isDuplicate)
+                }
+                .frame(minHeight: 44)
+                if !trimmed.isEmpty, isDuplicate {
+                    Text("这个词已经添加了").font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text("包含这些词的弹幕不会显示。不区分大小写和全角半角。只保存在这台设备上。")
+            }
+
+            if !settings.ngWords.isEmpty {
+                Section {
+                    ForEach(settings.ngWords, id: \.self) { word in
+                        HStack {
+                            Text(verbatim: word)
+                            Spacer()
+                            Button { remove(word) } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(Text(verbatim: "\(L("删除")) \(word)"))
+                        }
+                        .swipeActions { Button("删除", role: .destructive) { remove(word) } }
+                    }
+                }
+            }
+        }
+        .navigationTitle("屏蔽词")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func add() {
+        guard !trimmed.isEmpty, !isDuplicate else { return }
+        settings.ngWords.append(trimmed)
+        draft = ""
+        isEditing = true
+    }
+
+    private func remove(_ word: String) { settings.ngWords.removeAll { $0 == word } }
 }

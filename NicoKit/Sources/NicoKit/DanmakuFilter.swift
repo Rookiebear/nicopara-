@@ -35,6 +35,12 @@ public struct DanmakuFilterOptions: Sendable, Equatable {
     public var mergeDuplicates = false
     public var countDuplicates = true
     public var ng: [NGItem] = []
+    /// 端末内のNGワード。大文字と小文字、全角と半角を区別せず、本文の一部に含まれていれば隠す。
+    public var ngWords: [String] = [] {
+        didSet { foldedWords = ngWords.map(DanmakuFilter.folded).filter { !$0.isEmpty } }
+    }
+    /// 比べる形にそろえた `ngWords`。コメントごとに作り直さないよう、先に作っておく。
+    private(set) var foldedWords: [String] = []
 
     public init() {}
 }
@@ -65,6 +71,12 @@ public enum DanmakuFilter {
         return (kept, options.countDuplicates ? counts.filter { $0.value > 1 } : [:])
     }
 
+    /// 比べるための形。互換分解と合成(NFKC)で全角と半角をそろえ、小文字にし、前後の空白を除く。
+    /// 半角カナの「ｶﾞ」も「ガ」になる。ひらがなとカタカナは区別する。
+    public static func folded(_ text: String) -> String {
+        text.precomposedStringWithCompatibilityMapping.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func passesContent(_ comment: NicoComment, _ options: DanmakuFilterOptions) -> Bool {
         if let threshold = options.ngLevel.threshold, comment.score <= threshold { return false }
         if options.hideEasy && comment.fork == "easy" { return false }
@@ -75,6 +87,10 @@ public enum DanmakuFilter {
             case .user: if !comment.userID.isEmpty && comment.userID == item.value { return false }
             case .command: if comment.commands.contains(item.value) { return false }
             }
+        }
+        if !options.foldedWords.isEmpty {
+            let body = folded(comment.body)
+            if options.foldedWords.contains(where: { body.contains($0) }) { return false }
         }
         return true
     }

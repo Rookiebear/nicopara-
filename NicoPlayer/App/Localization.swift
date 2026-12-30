@@ -127,6 +127,9 @@ enum Localization {
         "开启": ("On", "オン"), "关闭": ("Off", "オフ"),
         "合并重复弹幕": ("Merge duplicates", "重複コメントをまとめる"), "显示次数 ×N": ("Show count ×N", "回数 ×N を表示"),
         "过滤等级": ("Filter level (Shared NG)", "共有NGレベル"), "弱": ("Weak", "弱"), "中": ("Medium", "中"), "强": ("Strong", "強"),
+        "屏蔽词": ("NG words", "NGワード"), "输入屏蔽词": ("Enter a word", "NGワードを入力"),
+        "这个词已经添加了": ("Already added", "すでに追加されています"),
+        "包含这些词的弹幕不会显示。不区分大小写和全角半角。只保存在这台设备上。": ("Comments containing these words are hidden. Case and full/half width are ignored. Saved on this device only.", "この言葉を含むコメントを、映像の上と一覧の両方で隠します。大文字と小文字、全角と半角は区別しません。この端末だけに保存します。"),
         "同步账号屏蔽设置": ("Use my account's NG settings", "アカウントのNG設定を使う"),
 
         // Search

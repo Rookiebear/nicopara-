@@ -28,6 +28,8 @@ final class AppSettings {
     var mergeDuplicates: Bool { didSet { save(mergeDuplicates, "mergeDuplicates") } }
     var countDuplicates: Bool { didSet { save(countDuplicates, "countDuplicates") } }
     var ngLevel: NGLevel { didSet { save(ngLevel.rawValue, "ngLevel") } }
+    /// 端末内のNGワード。追加した順。
+    var ngWords: [String] { didSet { save(ngWords, "ngWords") } }
     var syncAccountNG: Bool { didSet { save(syncAccountNG, "syncAccountNG") } }
 
     // MARK: 播放
@@ -93,6 +95,7 @@ final class AppSettings {
         mergeDuplicates = defaults.bool(forKey: "mergeDuplicates")
         countDuplicates = defaults.bool(forKey: "countDuplicates")
         ngLevel = NGLevel(rawValue: defaults.string(forKey: "ngLevel") ?? "") ?? .medium
+        ngWords = defaults.stringArray(forKey: "ngWords") ?? []
         syncAccountNG = defaults.bool(forKey: "syncAccountNG")
         autoplay = defaults.bool(forKey: "autoplay")
         boostRate = defaults.double(forKey: "boostRate")
@@ -133,6 +136,7 @@ final class AppSettings {
         options.mergeDuplicates = mergeDuplicates
         options.countDuplicates = countDuplicates
         options.ng = syncAccountNG ? ng : []
+        options.ngWords = ngWords
         return options
     }
 

@@ -114,6 +114,21 @@ struct LiveM11Tests {
         #expect(DanmakuFilter.forList(comments, options).map(\.id) == ["1", "2", "3"])
     }
 
+    @Test func ngWordsIgnoreCaseAndWidth() {
+        let comments = [comment("1", 0, "ふつうのコメント"), comment("2", 0, "これはＳＰＯＩＬＥＲです"),
+                        comment("3", 0, "spoiler"), comment("4", 0, "ｶﾞﾁｬ回した"), comment("5", 0, "がちゃ")]
+        var options = DanmakuFilterOptions()
+        options.ngWords = ["Spoiler", "ガチャ"]
+        // 画面上のコメントと一覧の両方に効く。ひらがなとカタカナは別の文字として扱う。
+        #expect(DanmakuFilter.forList(comments, options).map(\.id) == ["1", "5"])
+        #expect(DanmakuFilter.forOverlay(comments, options).comments.map(\.id) == ["1", "5"])
+        options.ngWords = ["ｓｐｏｉｌｅｒ", "ｶﾞﾁｬ"]
+        #expect(DanmakuFilter.forList(comments, options).map(\.id) == ["1", "5"])
+        // 空白だけの言葉は、すべてのコメントを隠してしまわないよう無視する。
+        options.ngWords = ["", " 　"]
+        #expect(DanmakuFilter.forList(comments, options).count == 5)
+    }
+
     @Test func mergesDuplicates() {
         let comments = [comment("1", 0, "888"), comment("2", 1000, "888"), comment("3", 2000, "888"),
                         comment("4", 9000, "888"), comment("5", 9500, "w")]
