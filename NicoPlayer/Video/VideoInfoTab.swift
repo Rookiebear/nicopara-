@@ -1,37 +1,46 @@
 import NicoKit
 import SwiftUI
 
-/// 简介: uploader, title and numbers, tags, actions, description, series, related videos.
+/// 動画の情報。題名といいね、件数、タグ、投稿者、操作の列、説明、シリーズ、関連動画の順に並べる。
 struct VideoInfoTab: View {
     let page: VideoPageModel
+    let onShowComments: () -> Void
 
     @Environment(AccountStore.self) private var account
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
     @Environment(FollowStore.self) private var follow
     @State private var descriptionExpanded = false
+    @State private var tagsExpanded = false
 
     var body: some View {
         ScrollView {
             if let info = page.info {
-                VStack(alignment: .leading, spacing: 10) {
-                    uploaderRow(info)
-                    Text(info.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(verbatim: info.title)
+                            .font(.title3.bold())
+                            .foregroundStyle(Theme.text)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        likeButton
+                    }
                     stats(info)
                     if info.access != .free {
                         Label(accessText(info.access), systemImage: "lock.fill").font(.footnote).foregroundStyle(.orange)
                     }
                     if !info.tags.isEmpty { tags(info.tags) }
-                    VideoActionBar(page: page)
+                    uploaderRow(info)
+                    VideoActionBar(page: page, onShowComments: onShowComments)
                     if let error = page.actionError {
-                        Text(error).font(.caption).foregroundStyle(.red)
+                        Text(verbatim: error).font(.footnote).foregroundStyle(.red)
                     }
                     if !info.descriptionText.isEmpty { description(info.descriptionText) }
                     if let series = page.series { seriesCard(series) }
-                    related
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
+                related
             } else if page.loadError == nil {
                 ProgressView().padding(40)
             }
@@ -39,6 +48,28 @@ struct VideoInfoTab: View {
     }
 
     // MARK: Parts
+
+    /// 題名の右の、枠だけの丸いボタン。中にハートと件数を縦に並べる。
+    private var likeButton: some View {
+        Button {
+            Task { await page.toggleLike(account.client) }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: page.isLiked ? "heart.fill" : "heart").font(.body)
+                Text(verbatim: VideoCard.compact(page.likeCount)).font(.footnote).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(page.isLiked ? Theme.fresh : Theme.text)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 56, minHeight: 56)
+            .overlay { RoundedRectangle(cornerRadius: 28).stroke(Theme.separator, lineWidth: 1) }
+            .contentShape(.rect(cornerRadius: 28))
+        }
+        .buttonStyle(.plain)
+        .disabled(!account.isLoggedIn)
+        .accessibilityLabel("点赞")
+        .accessibilityValue(Text(verbatim: "\(page.likeCount)"))
+        .accessibilityAddTraits(page.isLiked ? .isSelected : [])
+    }
 
     @ViewBuilder private func uploaderRow(_ info: VideoInfo) -> some View {
         switch info.uploader {
@@ -48,8 +79,8 @@ struct VideoInfoTab: View {
                     HStack(spacing: 10) {
                         avatar(iconURL)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.tint).lineLimit(1)
-                            Text(uploaderNumbers).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                            Text(verbatim: uploaderNumbers).font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
                         }
                     }
                 }
@@ -61,20 +92,21 @@ struct VideoInfoTab: View {
                             Button("已关注") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
                                 .buttonStyle(.bordered)
                         } else {
-                            Button("关注") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
+                            Button("去关注") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
                                 .buttonStyle(.borderedProminent)
                                 .tint(settings.accentFill)
                         }
                     }
                     .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
                 }
             }
         case .channel(_, let name, let iconURL):
             HStack(spacing: 10) {
                 avatar(iconURL)
                 Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("频道").font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                Text("频道").font(.footnote).padding(.horizontal, 5).padding(.vertical, 1)
                     .background(.quaternary, in: .capsule)
             }
         case nil:
@@ -99,39 +131,53 @@ struct VideoInfoTab: View {
 
     private func avatar(_ url: URL?) -> some View {
         AsyncImage(url: url) { $0.resizable() } placeholder: { Color.secondary.opacity(0.2) }
-            .frame(width: 40, height: 40)
+            .frame(width: 48, height: 48)
             .clipShape(.circle)
     }
 
     private func stats(_ info: VideoInfo) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 12) {
-                StatLabel(icon: "play.rectangle", value: VideoCard.compact(info.counts.view))
-                StatLabel(icon: "text.bubble", value: VideoCard.compact(info.counts.comment))
-                if let date = info.registeredAt {
-                    Text(date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute()))
-                }
+        HStack(spacing: 12) {
+            if let date = info.registeredAt {
+                Text("投稿于 \(date.formatted(date: .numeric, time: .omitted))")
             }
-            .lineLimit(1)
-            Text(info.id.rawValue).textSelection(.enabled)
+            StatLabel(icon: "play.fill", value: VideoCard.compact(info.counts.view))
+            StatLabel(icon: "text.bubble.fill", value: VideoCard.compact(info.counts.comment))
+            StatLabel(icon: "folder.fill", value: VideoCard.compact(info.counts.mylist))
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .labelStyle(.titleAndIcon)
+        .lineLimit(1)
+        .font(.footnote)
+        .foregroundStyle(Theme.secondaryText)
     }
 
-    private func tags(_ tags: [String]) -> some View {
-        FlowLayout(spacing: 8) {
-            ForEach(tags, id: \.self) { tag in
-                NavigationLink(value: SearchOptions.query(mode: .tag, text: tag)) {
-                    Text(tag)
-                        .font(.footnote)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.quaternary, in: .rect(cornerRadius: 6))
+    /// ふだんは1行にまとめ、「もっと見る」を押すとタグごとに検索できるチップになる。
+    @ViewBuilder private func tags(_ tags: [String]) -> some View {
+        if tagsExpanded {
+            FlowLayout(spacing: 8) {
+                ForEach(tags, id: \.self) { tag in
+                    NavigationLink(value: SearchOptions.query(mode: .tag, text: tag)) {
+                        Text(verbatim: tag)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.text)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 32)
+                            .background(Theme.chip, in: .capsule)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+        } else {
+            Button { tagsExpanded = true } label: {
+                HStack(spacing: 8) {
+                    Text(verbatim: tags.joined(separator: ", ")).foregroundStyle(Theme.text).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text("查看更多").foregroundStyle(.tint).fixedSize()
+                }
+                .font(.footnote)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -156,8 +202,13 @@ struct VideoInfoTab: View {
                         Rectangle().fill(.tint.opacity(0.5)).frame(width: 2)
                     }
             }
+            if descriptionExpanded {
+                Text(verbatim: page.id.rawValue)
+                    .font(.footnote).foregroundStyle(Theme.secondaryText).textSelection(.enabled)
+            }
             Button(descriptionExpanded ? "收起" : "展开简介") { descriptionExpanded.toggle() }
-                .font(.caption)
+                .font(.footnote)
+                .frame(minHeight: 44)
         }
         .task(id: settings.translationEnabled ? settings.translationTarget + text : "") {
             guard settings.translationEnabled else { return }
@@ -176,7 +227,7 @@ struct VideoInfoTab: View {
                 } else if let total = series.totalCount {
                     Text("共 \(total)").font(.subheadline).foregroundStyle(.secondary)
                 }
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -187,12 +238,17 @@ struct VideoInfoTab: View {
 
     @ViewBuilder private var related: some View {
         if !page.related.isEmpty {
-            Divider()
-            Text("相关推荐").font(.headline)
-            ForEach(page.related) { video in
-                NavigationLink(value: video.id) { VideoRow(video: video) }
-                    .buttonStyle(.plain)
+            Theme.separator.frame(height: 8)
+            LazyVStack(alignment: .leading, spacing: 24) {
+                Text("相关推荐")
+                    .font(.title3.bold())
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 8)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(page.related) { VideoLargeCard(video: $0) }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 16)
         }
     }
 
@@ -206,44 +262,41 @@ struct VideoInfoTab: View {
     }
 }
 
-/// 点赞 (いいね, synced) · 收藏 (local list) · 稍后观看 (synced) · 分享, as icon-over-label buttons.
+/// 操作の列。ローカルリスト、あとで見る、コメント、共有、ホームへを同じ幅で並べる。
 struct VideoActionBar: View {
     let page: VideoPageModel
+    let onShowComments: () -> Void
 
     @Environment(AccountStore.self) private var account
     @Environment(WatchLaterStore.self) private var watchLater
     @Environment(LocalLibrary.self) private var library
+    @Environment(Router.self) private var router
+    @Environment(\.currentTab) private var currentTab
     @State private var isTogglingWatchLater = false
 
     var body: some View {
         if let info = page.info {
-            HStack(spacing: 0) {
-                action(page.isLiked ? "hand.thumbsup.fill" : "hand.thumbsup",
-                       VideoCard.compact(page.likeCount), active: page.isLiked) {
-                    Task { await page.toggleLike(account.client) }
-                }
-                .disabled(!account.isLoggedIn)
-
+            HStack(alignment: .top, spacing: 0) {
                 let saved = library.item(for: info.id)
                 Menu {
                     if let saved {
-                        Section("在「\(saved.group)」里") {
+                        Section("在「\(library.displayName(saved.group))」里") {
                             ForEach(library.groups.filter { $0 != saved.group }, id: \.self) { name in
-                                Button("移到「\(name)」") { library.move(info.id, to: name) }
+                                Button("移到「\(library.displayName(name))」") { library.move(info.id, to: name) }
                             }
                             Button("取消收藏", systemImage: "trash", role: .destructive) { library.remove([info.id]) }
                         }
                     } else {
                         Section("收藏到本地列表") {
                             ForEach(library.groups, id: \.self) { name in
-                                Button(name) { library.add(info.summary, to: name) }
+                                Button(library.displayName(name)) { library.add(info.summary, to: name) }
                             }
                         }
                     }
                 } label: {
-                    label(saved != nil ? "star.fill" : "star", saved != nil ? "已收藏" : "收藏", active: saved != nil)
+                    label(saved != nil ? "folder.fill" : "folder.badge.plus", saved != nil ? "已收藏" : "收藏",
+                          active: saved != nil)
                 }
-                .frame(maxWidth: .infinity)
 
                 let later = watchLater.contains(info.id)
                 action(later ? "clock.fill" : "clock", later ? "已在稍后" : "稍后观看", active: later) {
@@ -255,28 +308,32 @@ struct VideoActionBar: View {
                 }
                 .disabled(!account.isLoggedIn || isTogglingWatchLater || !watchLater.loaded)
 
-                ShareLink(item: URL(string: info.id.watchURL)!, subject: Text(info.title)) {
-                    label("square.and.arrow.up", "分享", active: false)
+                action("text.bubble", "弹幕", perform: onShowComments)
+
+                ShareLink(item: URL(string: info.id.watchURL)!, subject: Text(verbatim: info.title)) {
+                    label("square.and.arrow.up", "分享")
                 }
-                .frame(maxWidth: .infinity)
+
+                action("house", "回到首页") { router.goHome(from: currentTab) }
             }
             .buttonStyle(.plain)
             .task(id: account.client.userSession) { await watchLater.loadIfNeeded(account.client) }
         }
     }
 
-    private func action(_ icon: String, _ title: String, active: Bool, perform: @escaping () -> Void) -> some View {
+    private func action(
+        _ icon: String, _ title: String, active: Bool = false, perform: @escaping () -> Void
+    ) -> some View {
         Button(action: perform) { label(icon, title, active: active) }
-            .frame(maxWidth: .infinity)
     }
 
-    private func label(_ icon: String, _ title: String, active: Bool) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: icon).font(.title3)
-            Text(title).font(.caption).lineLimit(1)
+    private func label(_ icon: String, _ title: String, active: Bool = false) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.title3).frame(height: 28)
+            Text(verbatim: L(title)).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
         }
-        .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        .frame(maxWidth: .infinity)
+        .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.text))
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .top)
         .contentShape(.rect)
     }
 }

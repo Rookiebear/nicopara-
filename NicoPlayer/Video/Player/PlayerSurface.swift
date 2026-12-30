@@ -27,9 +27,8 @@ struct PlayerSurface: View {
     /// Translations of top / bottom danmaku (comment ID → text), drawn as an extra local line.
     var danmakuTranslations: [String: String] = [:]
     var quality = PlayerQualityOptions()
-    /// Inline only: ‹ and ⌂ in the top corners, shown with the controls.
+    /// 縦向きだけ: 左上の「閉じる」。操作ボタンと一緒に出る。
     var onBack: (() -> Void)?
-    var onHome: (() -> Void)?
     let onToggleFullscreen: () -> Void
 
     @Environment(AppSettings.self) private var settings
@@ -116,64 +115,156 @@ struct PlayerSurface: View {
 
     // MARK: Controls
 
-    private var controls: some View {
-        VStack(spacing: 0) {
-            if isFullscreen {
-                HStack(spacing: 14) {
-                    Button(action: onToggleFullscreen) {
-                        Image(systemName: "chevron.left").font(.title3.weight(.semibold))
-                    }
-                    Text(title).font(.subheadline.weight(.medium)).lineLimit(1)
-                    Spacer()
-                    pictureInPictureButton
-                    settingsMenu
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-                .background(.linearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
-            } else if let onBack, let onHome {
-                PlayerNavButtons(onBack: onBack, onHome: onHome)
-            }
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 10) {
-                Button { model.togglePlay(); scheduleHide() } label: {
-                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(.title3)
-                        .frame(width: 26)
-                }
-
-                PlayerProgress(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
-
-                Button {
-                    settings.danmakuEnabled.toggle()
-                    scheduleHide()
-                } label: {
-                    Image(systemName: settings.danmakuEnabled ? "text.bubble.fill" : "text.bubble")
-                        .font(.body)
-                }
-                .accessibilityLabel(settings.danmakuEnabled ? "关闭弹幕" : "打开弹幕")
-
-                if !isFullscreen { settingsMenu }
-
-                Button(action: onToggleFullscreen) {
-                    Image(systemName: isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.body.weight(.semibold))
-                }
-                .accessibilityLabel(isFullscreen ? "退出全屏" : "全屏")
-            }
-            .padding(.horizontal, isFullscreen ? 24 : 10)
-            .padding(.vertical, isFullscreen ? 14 : 6)
-            .background(.linearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+    @ViewBuilder private var controls: some View {
+        Group {
+            if isFullscreen { fullscreenControls } else { inlineControls }
         }
         .foregroundStyle(.white)
         .buttonStyle(.plain)
     }
 
+    /// 縦向き。上段に閉じる・PiP・倍速・コメント・設定、中央に再生と10秒送り、下段に時間と全画面。
+    private var inlineControls: some View {
+        ZStack {
+            Color.black.opacity(0.4).allowsHitTesting(false)
+
+            HStack(spacing: 32) {
+                skipButton(-10, icon: "gobackward.10", label: "后退 10 秒")
+                Button { model.togglePlay(); scheduleHide() } label: {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.largeTitle)
+                        .frame(width: 64, height: 64)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel(model.isPlaying ? "暂停" : "播放")
+                skipButton(10, icon: "goforward.10", label: "前进 10 秒")
+            }
+
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    if let onBack { PlayerCloseButton(action: onBack) }
+                    Spacer()
+                    pictureInPictureButton
+                    rateMenu
+                    danmakuToggle
+                    settingsMenu
+                }
+                .padding(.horizontal, 4)
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    PlayerTime(model: model)
+                    Spacer()
+                    fullscreenButton
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 4)
+                PlayerSeekBar(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
+            }
+        }
+    }
+
+    private var fullscreenControls: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Button(action: onToggleFullscreen) { controlIcon("chevron.left") }
+                    .accessibilityLabel("退出全屏")
+                Text(title).font(.subheadline.weight(.medium)).lineLimit(1)
+                Spacer()
+                pictureInPictureButton
+                settingsMenu
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 4)
+            .background(.linearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 4) {
+                Button { model.togglePlay(); scheduleHide() } label: {
+                    controlIcon(model.isPlaying ? "pause.fill" : "play.fill")
+                }
+                .accessibilityLabel(model.isPlaying ? "暂停" : "播放")
+                PlayerProgress(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
+                danmakuToggle
+                fullscreenButton
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 4)
+            .background(.linearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+        }
+    }
+
+    /// 映像の上のボタンの絵。押せる範囲を44×44にそろえる。
+    private func controlIcon(_ name: String) -> some View {
+        Image(systemName: name).font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+    }
+
+    private func skipButton(_ seconds: Double, icon: String, label: LocalizedStringKey) -> some View {
+        Button {
+            model.seek(to: model.currentTime + seconds)
+            scheduleHide()
+        } label: {
+            Image(systemName: icon).font(.title).frame(width: 48, height: 48).contentShape(.rect)
+        }
+        .accessibilityLabel(label)
+    }
+
+    private var danmakuToggle: some View {
+        Button {
+            settings.danmakuEnabled.toggle()
+            scheduleHide()
+        } label: {
+            controlIcon(settings.danmakuEnabled ? "text.bubble.fill" : "text.bubble")
+        }
+        .accessibilityLabel(settings.danmakuEnabled ? "关闭弹幕" : "打开弹幕")
+    }
+
+    private var fullscreenButton: some View {
+        Button(action: onToggleFullscreen) {
+            controlIcon(isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+        }
+        .accessibilityLabel(isFullscreen ? "退出全屏" : "全屏")
+    }
+
+    /// 「▶×1.0」。押すと速さを選べる。
+    private var rateMenu: some View {
+        Menu {
+            Picker("倍速", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
+                ForEach(Self.rates, id: \.self) { Text(verbatim: Self.rateText($0)).tag($0) }
+            }
+            // メニューが開いている間は、操作ボタンを消さない。
+            .onAppear {
+                menuOpen = true
+                hideTask?.cancel()
+            }
+            .onDisappear {
+                menuOpen = false
+                scheduleHide()
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "play.fill").imageScale(.small)
+                Text(verbatim: Self.rateText(model.playbackRate)).monospacedDigit()
+            }
+            .font(.footnote.weight(.semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .overlay { RoundedRectangle(cornerRadius: 4).stroke(.white, lineWidth: 1.5) }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .accessibilityLabel("倍速")
+        .accessibilityValue(Text(verbatim: Self.rateText(model.playbackRate)))
+    }
+
+    private static func rateText(_ rate: Float) -> String {
+        "×" + rate.formatted(.number.precision(.fractionLength(1...2)))
+    }
+
     @ViewBuilder private var pictureInPictureButton: some View {
         if model.isPictureInPicturePossible {
             Button { model.togglePictureInPicture() } label: {
-                Image(systemName: "pip.enter").font(.body)
+                controlIcon("pip.enter")
             }
             .accessibilityLabel("画中画")
         }
@@ -182,12 +273,15 @@ struct PlayerSurface: View {
     /// ⚙: speed, quality, sound quality, loop, picture in picture, danmaku settings.
     private var settingsMenu: some View {
         Menu {
-            Picker("倍速", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
-                ForEach(Self.rates, id: \.self) { rate in
-                    Text(rate == 1 ? "正常" : "\(rate.formatted())x").tag(rate)
+            // 縦向きでは、倍速とPiPは専用のボタンにある。
+            if isFullscreen {
+                Picker("倍速", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
+                    ForEach(Self.rates, id: \.self) { rate in
+                        Text(rate == 1 ? "正常" : "\(rate.formatted())x").tag(rate)
+                    }
                 }
+                .pickerStyle(.menu)
             }
-            .pickerStyle(.menu)
 
             if !quality.videos.isEmpty, let onSelect = quality.onSelect {
                 Picker("画质", selection: Binding(get: { quality.selectedVideo ?? "" },
@@ -215,9 +309,6 @@ struct PlayerSurface: View {
                 Text("关闭").tag(false)
             }
             .pickerStyle(.menu)
-            if !isFullscreen, model.isPictureInPicturePossible {
-                Button("画中画") { model.togglePictureInPicture() }
-            }
             Button("弹幕设置") { showingDanmakuSettings = true }
                 // Menu content appears / disappears with the open menu: keep the controls
                 // (and so the menu) on screen meanwhile.
@@ -230,7 +321,7 @@ struct PlayerSurface: View {
                     scheduleHide()
                 }
         } label: {
-            Image(systemName: "gearshape").font(.body)
+            controlIcon("gearshape.fill")
         }
         .accessibilityLabel("播放设置")
     }
@@ -336,7 +427,7 @@ private struct PlayerProgress: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(PlayerModel.format(model.isScrubbing ? scrubValue : model.currentTime))
-                .font(.caption.monospacedDigit())
+                .font(.footnote.monospacedDigit())
 
             Slider(
                 value: Binding(
@@ -357,7 +448,108 @@ private struct PlayerProgress: View {
             }
 
             Text(PlayerModel.format(model.duration))
-                .font(.caption.monospacedDigit())
+                .font(.footnote.monospacedDigit())
         }
+    }
+}
+
+/// 「0:12 / 4:13」。時間が進むたびに描き直すのは、この部品だけにする。
+private struct PlayerTime: View {
+    let model: PlayerModel
+
+    var body: some View {
+        Text(verbatim: "\(PlayerModel.format(model.currentTime)) / \(PlayerModel.format(model.duration))")
+            .font(.footnote.monospacedDigit())
+    }
+}
+
+/// 映像の下端に、画面の幅いっぱいに置くシークバー。
+/// 線は細いが、上に透明な余白を足して触りやすくする。映像の上を横になぞっても同じ操作ができる。
+private struct PlayerSeekBar: View {
+    let model: PlayerModel
+    let onScrubStart: () -> Void
+    let onScrubEnd: () -> Void
+    /// ドラッグ中の位置(0〜1)。離すまで再生位置は変えない。
+    @State private var dragged: Double?
+
+    private var played: Double {
+        dragged ?? (model.duration > 0 ? min(max(model.currentTime / model.duration, 0), 1) : 0)
+    }
+
+    /// 今の位置から続けて読み込めているところまでの割合。
+    private var buffered: Double {
+        guard model.duration > 0, let ranges = model.player.currentItem?.loadedTimeRanges else { return 0 }
+        let current = ranges.map(\.timeRangeValue).first {
+            $0.start.seconds <= model.currentTime + 0.5 && $0.end.seconds >= model.currentTime
+        }
+        return min(max((current?.end.seconds ?? 0) / model.duration, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .bottomLeading) {
+                Color.clear
+                Rectangle().fill(.white.opacity(0.3)).frame(height: 4)
+                Rectangle().fill(.white.opacity(0.6)).frame(width: width * buffered, height: 4)
+                Rectangle().fill(Theme.seekBar).frame(width: width * played, height: 4)
+                Circle().fill(Theme.seekBar)
+                    .frame(width: 16, height: 16)
+                    .offset(x: min(max(width * played - 8, 0), max(width - 16, 0)))
+            }
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if dragged == nil {
+                            model.isScrubbing = true
+                            onScrubStart()
+                        }
+                        dragged = min(max(value.location.x / max(width, 1), 0), 1)
+                    }
+                    .onEnded { _ in
+                        if let dragged { model.seek(to: dragged * model.duration) }
+                        dragged = nil
+                        model.isScrubbing = false
+                        onScrubEnd()
+                    }
+            )
+        }
+        .frame(height: 28)
+        .overlay(alignment: .top) {
+            if let dragged {
+                Text(verbatim: PlayerModel.format(dragged * model.duration))
+                    .font(.title3.monospacedDigit().weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(.black.opacity(0.7), in: .rect(cornerRadius: 6))
+                    .offset(y: -48)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("播放位置")
+        .accessibilityValue(Text(verbatim: PlayerModel.format(model.currentTime)))
+        .accessibilityAdjustableAction { direction in
+            model.seek(to: model.currentTime + (direction == .increment ? 10 : -10))
+        }
+    }
+}
+
+/// 映像の左上に置く、下向きの「閉じる」ボタン。
+struct PlayerCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.down")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.6), radius: 2)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("返回")
     }
 }

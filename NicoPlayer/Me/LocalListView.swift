@@ -47,7 +47,11 @@ struct LocalListView: View {
                                 Button {
                                     library.move(item.id, to: name)
                                 } label: {
-                                    if name == item.group { Label(name, systemImage: "checkmark") } else { Text(name) }
+                                    if name == item.group {
+                                        Label(library.displayName(name), systemImage: "checkmark")
+                                    } else {
+                                        Text(verbatim: library.displayName(name))
+                                    }
                                 }
                             }
                         }

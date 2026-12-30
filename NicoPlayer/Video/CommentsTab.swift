@@ -1,24 +1,25 @@
 import NicoKit
 import SwiftUI
 
-/// 弹幕 = the video's danmaku as a list. Sort by 最热 (ニコる), 最新 (post time) or 时间点;
-/// tap one to jump the video to it. With 沉浸式翻译 on, each danmaku gets its translation
-/// underneath, fetched on demand for the 20 before and after wherever the user scrolls.
-struct CommentsTab: View {
+/// コメントの一覧。映像の下を覆うシートで、行を押すとその場面へ移る。
+/// With 沉浸式翻译 on, each danmaku gets its translation underneath, fetched on demand for the
+/// 20 before and after wherever the user scrolls.
+struct CommentsPanel: View {
     enum Sort: String, CaseIterable {
+        case timeline = "按时间点"
         case hot = "最热"
         case newest = "最新"
-        case timeline = "按时间点"
     }
 
     let page: VideoPageModel
     /// The danmaku to list, with NG / pools already filtered (弹幕设置 → 屏蔽).
     let comments: [NicoComment]
     let onSeek: (Double) -> Void
+    let onClose: () -> Void
 
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
-    @State private var sort = Sort.hot
+    @State private var sort = Sort.timeline
 
     private var sorted: [NicoComment] {
         switch sort {
@@ -30,33 +31,16 @@ struct CommentsTab: View {
 
     var body: some View {
         let shown = sorted
-        // A plain header row above the list instead of a List section header, which comes with
-        // large system margins above and below it.
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(sort == .hot ? "最热弹幕" : sort == .newest ? "最新弹幕" : "按时间点")
-                    .font(.subheadline.weight(.semibold))
-                if page.commentsLoaded {
-                    Text("已加载 \(comments.count) 条").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Menu {
-                    Picker("排序", selection: $sort) {
-                        ForEach(Sort.allCases, id: \.self) { Text(L($0.rawValue)).tag($0) }
-                    }
-                } label: {
-                    Label(L(sort.rawValue), systemImage: "line.3.horizontal.decrease").font(.subheadline)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-
+            header
             List {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, comment in
                     Button { onSeek(Double(comment.vposMs) / 1000) } label: {
                         CommentRow(comment: comment, translation: translation(of: comment))
                     }
                     .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(CommentRow.background(nicoru: comment.nicoruCount))
                     .onAppear { translateAround(index, in: shown) }
                 }
                 if !page.commentsLoaded {
@@ -71,8 +55,56 @@ struct CommentsTab: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
         }
+        .background(Theme.background)
+        .accessibilityAction(.escape) { onClose() }
+    }
+
+    /// つまみ、件数、並べ替え、閉じるボタン。ここを下へ引いても閉じる。
+    private var header: some View {
+        VStack(spacing: 0) {
+            Capsule().fill(Theme.secondaryText).frame(width: 40, height: 4).padding(.top, 8)
+            HStack(spacing: 8) {
+                Text("弹幕").font(.headline).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                if page.commentsLoaded {
+                    Text(verbatim: comments.count.formatted()).font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer()
+                Menu {
+                    Picker("排序", selection: $sort) {
+                        ForEach(Sort.allCases, id: \.self) { Text(L($0.rawValue)).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(verbatim: L(sort.rawValue))
+                        Image(systemName: "arrowtriangle.down.fill").imageScale(.small)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.text)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.headline)
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("收起")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 4)
+        }
+        .background(Theme.surface)
+        .gesture(
+            DragGesture(minimumDistance: 12).onEnded { value in
+                if value.translation.height > 48 { onClose() }
+            }
+        )
     }
 
     private func translation(of comment: NicoComment) -> String? {
@@ -96,31 +128,38 @@ private struct CommentRow: View {
     let translation: String?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(PlayerModel.format(Double(comment.vposMs) / 1000))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.tint)
-                .frame(width: 44, alignment: .leading)
+        HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(comment.body).font(.subheadline)
+                Text(verbatim: comment.body).font(.subheadline).foregroundStyle(Theme.text)
                 if let translation {
-                    Text(translation).font(.footnote).foregroundStyle(.secondary)
+                    Text(verbatim: translation).font(.footnote).foregroundStyle(metaColor)
                 }
-                HStack(spacing: 10) {
-                    if comment.nicoruCount > 0 {
-                        Label("\(comment.nicoruCount)", systemImage: "hand.thumbsup")
-                    }
+                HStack(spacing: 12) {
+                    Text(verbatim: PlayerModel.format(Double(comment.vposMs) / 1000)).monospacedDigit()
                     if let date = comment.postedAt {
-                        Text(date.formatted(date: .numeric, time: .omitted))
+                        Text(verbatim: date.formatted(date: .numeric, time: .omitted))
                     }
                     if comment.fork == "owner" { Text("UP 主") }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(.footnote)
+                .foregroundStyle(metaColor)
             }
             Spacer(minLength: 0)
+            if comment.nicoruCount > 0 {
+                StatLabel(icon: "hand.thumbsup", value: "\(comment.nicoruCount)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(metaColor)
+            }
         }
         .contentShape(.rect)
+    }
+
+    /// 黄色い背景の上では、灰色の文字が読みにくいので本文と同じ色にする。
+    private var metaColor: Color { comment.nicoruCount > 0 ? Theme.text : Theme.secondaryText }
+
+    /// ニコるの数が多いほど、黄色を濃くする。文字が読める濃さで止める。
+    static func background(nicoru: Int) -> some View {
+        Theme.background.overlay(Theme.paid.opacity(nicoru > 0 ? min(0.05 * log2(Double(nicoru) + 1), 0.25) : 0))
     }
 }
 

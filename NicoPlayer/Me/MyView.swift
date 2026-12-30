@@ -13,49 +13,34 @@ struct MyView: View {
 
     var body: some View {
         List {
-            Section { accountHeader }
+            accountHeader
+                .listRowBackground(Theme.background)
+                .listRowSeparator(.hidden)
+            groupDivider
 
-            Section {
-                NavigationLink(value: Route.watchLater) {
-                    LabeledContent {
-                        if watchLater.loaded { Text("\(watchLater.totalCount)") }
-                    } label: {
-                        Label("稍后观看", systemImage: "clock")
-                    }
-                }
-                NavigationLink(value: Route.history) {
-                    Label("历史观看", systemImage: "clock.arrow.circlepath")
-                }
-            }
-
-            Section {
-                NavigationLink(value: Route.localList) {
-                    LabeledContent {
-                        Text("\(library.items.count)")
-                    } label: {
-                        Label("本地列表", systemImage: "star")
-                    }
-                }
-            }
-
-            // No explanatory footers under rows (the user's rule).
-            Section {
-                if store.isLoggedIn {
-                    NavigationLink(value: Route.accountSettings) {
-                        Label("账户设置", systemImage: "person.text.rectangle")
-                    }
-                }
-                NavigationLink(value: Route.appSettings) {
-                    Label("应用设置", systemImage: "gearshape")
-                }
-            }
+            row("历史观看", icon: "clock.arrow.circlepath", route: .history)
+            row("稍后观看", icon: "clock", route: .watchLater, count: watchLater.loaded ? watchLater.totalCount : nil)
+            row("本地列表", icon: "folder", route: .localList, count: library.items.count)
+            groupDivider
 
             if store.isLoggedIn {
-                Section {
-                    Button("退出登录", role: .destructive) { confirmingLogout = true }
-                }
+                row("关注列表", icon: "person.2", route: .following)
+                groupDivider
+                row("账户设置", icon: "person.text.rectangle", route: .accountSettings)
+            }
+            row("应用设置", icon: "gearshape", route: .appSettings)
+
+            if store.isLoggedIn {
+                groupDivider
+                Button("退出登录", role: .destructive) { confirmingLogout = true }
+                    .frame(minHeight: 48)
+                    .plainRow()
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationBarTitleDisplayMode(.inline)
         .navigationTitle("我的")
         .refreshable {
             await store.refresh()
@@ -70,6 +55,32 @@ struct MyView: View {
         .sheet(isPresented: $showingLogin) { loginSheet }
     }
 
+    private func row(_ title: LocalizedStringKey, icon: String, route: Route, count: Int? = nil) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 16) {
+                Image(systemName: icon).font(.title3).frame(width: 28)
+                Text(title).font(.body)
+                Spacer(minLength: 0)
+                if let count {
+                    Text(verbatim: count.formatted()).font(.subheadline).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .foregroundStyle(Theme.text)
+            .frame(minHeight: 48)
+        }
+        .plainRow()
+    }
+
+    /// 項目の組を分ける線。
+    private var groupDivider: some View {
+        Theme.separator
+            .frame(height: 1)
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            .listRowBackground(Theme.background)
+            .listRowSeparator(.hidden)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private var accountHeader: some View {
         if let account = store.account {
             HStack(spacing: 14) {
@@ -81,7 +92,7 @@ struct MyView: View {
                     Text(account.isPremium ? "高级会员" : "普通会员")
                         .font(.subheadline)
                         .foregroundStyle(account.isPremium ? .orange : .secondary)
-                    Text("ID \(account.id)").font(.caption).foregroundStyle(.secondary)
+                    Text("ID \(account.id)").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .padding(.vertical, 4)
@@ -103,7 +114,7 @@ struct MyView: View {
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("未登录").font(.title3.bold())
-                        Text("登录后可看个性化推荐、关注、稍后观看和历史").font(.caption).foregroundStyle(.secondary)
+                        Text("登录后可看个性化推荐、关注、稍后观看和历史").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 Button("登录 Niconico") { showingLogin = true }
@@ -132,6 +143,15 @@ struct MyView: View {
                 }
             }
         }
+    }
+}
+
+private extension View {
+    /// 線も枠もない、平らな1行。
+    func plainRow() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(Theme.background)
+            .listRowSeparator(.hidden)
     }
 }
 

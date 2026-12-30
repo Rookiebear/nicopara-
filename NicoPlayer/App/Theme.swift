@@ -23,6 +23,7 @@ enum Theme {
     static let fresh = adaptive(dark: 0xD7594D, light: rgb(0xC0392B))
     /// 「有料」の印。上に黒い文字を置く。
     static let paid = Color(uiColor: rgb(0xF8E464))
+    static let seekBar = Color(uiColor: rgb(0x387CF4))
     static let badge = Color(uiColor: rgb(0x383838))
 
     /// ランキングの順位の色(1から数える)。

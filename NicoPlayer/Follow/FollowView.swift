@@ -1,70 +1,142 @@
 import NicoKit
 import SwiftUI
 
-/// 关注: 更新列表 (latest uploads from followed users) and 关注列表 (followed users,
-/// newest follow first).
+/// フォロー新着。上にフォロー相手のアイコン、下に新しい投稿を日付ごとに並べる。
 struct FollowView: View {
-    enum Page: String, CaseIterable {
-        case updates = "更新列表"
-        case following = "关注列表"
-    }
-
     @Environment(AccountStore.self) private var account
-    @State private var page = Page.updates
+    @Environment(FollowStore.self) private var store
 
     var body: some View {
         Group {
             if !account.isLoggedIn {
                 LoginRequiredView(feature: "关注")
             } else {
-                // Both lists stay alive side by side (switching used to tear one down and build
-                // the other mid-animation, which stuttered); swipe left / right to switch.
-                TabView(selection: $page) {
-                    UploadsList().tag(Page.updates)
-                    FollowingList().tag(Page.following)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                feed
             }
         }
-        .navigationTitle("关注")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+        .navigationTitle("关注动态")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("关注", selection: $page.animation(.easeInOut(duration: 0.25))) {
-                    ForEach(Page.allCases, id: \.self) { Text(L($0.rawValue)).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 220)
-            }
-        }
     }
-}
 
-/// 更新列表: newest uploads first, more on scroll, pull to refresh.
-private struct UploadsList: View {
-    @Environment(AccountStore.self) private var account
-    @Environment(FollowStore.self) private var store
-
-    var body: some View {
-        List {
-            ForEach(store.uploads.items) { upload in
-                FollowUploadRow(upload: upload)
-                    .onAppear {
-                        if upload.id == store.uploads.items.last?.id {
-                            Task { await store.loadMoreUploads(account.client) }
+    private var feed: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                followingBar
+                ForEach(days) { day in
+                    Section {
+                        ForEach(day.uploads) { upload in
+                            FollowUploadRow(upload: upload)
+                                .onAppear {
+                                    if upload.id == store.uploads.items.last?.id {
+                                        Task { await store.loadMoreUploads(account.client) }
+                                    }
+                                }
                         }
+                    } header: {
+                        dayHeader(day.date)
                     }
+                }
+                ListFooter(state: store.uploads, empty: "关注的 UP 主最近没有投稿")
             }
-            ListFooter(state: store.uploads, empty: "关注的 UP 主最近没有投稿")
         }
-        .listStyle(.plain)
-        .refreshable { await store.refreshUploads(account.client) }
-        .task { await store.loadUploadsIfNeeded(account.client) }
+        .refreshable {
+            await store.refreshUploads(account.client)
+            await store.refreshFollowing(account.client)
+        }
+        .task(id: account.client.userSession) {
+            await store.loadUploadsIfNeeded(account.client)
+            await store.loadFollowingIfNeeded(account.client)
+        }
+    }
+
+    // MARK: フォロー相手
+
+    private var followingBar: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(store.following.items) { user in
+                        NavigationLink(value: user) {
+                            VStack(spacing: 4) {
+                                UserIcon(url: user.iconURL, size: 48)
+                                Text(verbatim: user.nickname)
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.text)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 64)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            Divider()
+            NavigationLink(value: Route.following) {
+                VStack(spacing: 4) {
+                    Image(systemName: "list.bullet").font(.title3).frame(height: 48)
+                    Text("关注一览").font(.footnote).multilineTextAlignment(.center)
+                }
+                .foregroundStyle(Theme.text)
+                .frame(width: 88)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(minHeight: 76)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 12)
+    }
+
+    // MARK: 日付ごとの区切り
+
+    private struct Day: Identifiable {
+        var date: Date
+        var uploads: [FollowUpload]
+        var id: Date { date }
+    }
+
+    /// 新着は新しい順に届くので、同じ日のものを1つにまとめる。日時のない投稿は直前の日に入れる。
+    private var days: [Day] {
+        let calendar = Calendar.current
+        var result: [Day] = []
+        for upload in store.uploads.items {
+            let date = upload.postedAt.map(calendar.startOfDay(for:)) ?? result.last?.date ?? .distantPast
+            if let index = result.firstIndex(where: { $0.date == date }) {
+                result[index].uploads.append(upload)
+            } else {
+                result.append(Day(date: date, uploads: [upload]))
+            }
+        }
+        return result
+    }
+
+    private func dayHeader(_ date: Date) -> some View {
+        Group {
+            if Calendar.current.isDateInToday(date) {
+                Text("今天")
+            } else if Calendar.current.isDateInYesterday(date) {
+                Text("昨天")
+            } else if date == .distantPast {
+                Text("更早")
+            } else {
+                Text(date, format: .dateTime.month().day().weekday())
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(Theme.text)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .padding(.horizontal, 16)
+        .background(Theme.surface)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// 关注列表: newest follow first (the site's order).
-private struct FollowingList: View {
+/// フォロー中の一覧。フォローした日時が新しい順(サイトと同じ)。
+struct FollowingListView: View {
     @Environment(AccountStore.self) private var account
     @Environment(FollowStore.self) private var store
 
@@ -72,6 +144,7 @@ private struct FollowingList: View {
         List {
             ForEach(store.following.items) { user in
                 NavigationLink(value: user) { UserRow(user: user) }
+                    .listRowBackground(Theme.background)
                     .onAppear {
                         if user.id == store.following.items.last?.id {
                             Task { await store.loadMoreFollowing(account.client) }
@@ -81,6 +154,10 @@ private struct FollowingList: View {
             ListFooter(state: store.following, empty: "还没有关注任何人")
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("关注列表")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refreshFollowing(account.client) }
         .task { await store.loadFollowingIfNeeded(account.client) }
     }
@@ -94,79 +171,109 @@ private struct ListFooter<Item>: View {
     var body: some View {
         Group {
             if let error = state.error {
-                Text(error).foregroundStyle(.red).font(.footnote)
+                Text(verbatim: error).foregroundStyle(.red).font(.footnote)
             } else if state.isLoading || !state.loaded {
-                HStack { Spacer(); ProgressView(); Spacer() }
+                ProgressView()
             } else if state.items.isEmpty {
-                Text(empty).foregroundStyle(.secondary).font(.footnote)
+                Text(verbatim: L(empty)).foregroundStyle(Theme.secondaryText).font(.footnote)
             }
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
         .listRowSeparator(.hidden)
+        .listRowBackground(Theme.background)
     }
 }
 
-/// One upload: who posted it and when, then the video.
-struct FollowUploadRow: View {
+/// 新着の1件。左に投稿者のアイコン、右に名前と時刻、その下に動画のカード。
+private struct FollowUploadRow: View {
     let upload: FollowUpload
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                AsyncImage(url: upload.uploaderIconURL) { $0.resizable() } placeholder: { Color.secondary.opacity(0.2) }
-                    .frame(width: 30, height: 30)
-                    .clipShape(.circle)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(upload.uploaderName).font(.subheadline.weight(.medium))
+        HStack(alignment: .top, spacing: 8) {
+            // チャンネルのページはまだないので、ユーザーだけリンクにする。
+            if upload.uploaderType == "user" {
+                NavigationLink(value: NicoUser(id: upload.uploaderID, nickname: upload.uploaderName,
+                                               iconURL: upload.uploaderIconURL)) { icon }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: upload.uploaderName))
+            } else {
+                icon.accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(verbatim: upload.uploaderName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
                     if let date = upload.postedAt {
                         Text(date, format: .relative(presentation: .named))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.footnote)
+                            .foregroundStyle(isFresh(date) ? Theme.fresh : Theme.secondaryText)
+                            .fixedSize()
                     }
                 }
-                Spacer()
-                // Channels have no user page here; users link to theirs.
-                if upload.uploaderType == "user" {
-                    NavigationLink(value: NicoUser(id: upload.uploaderID, nickname: upload.uploaderName,
-                                                   iconURL: upload.uploaderIconURL)) {
-                        Text("主页").font(.caption)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .fixedSize()
-                }
+                Text("投稿了视频").font(.footnote).foregroundStyle(Theme.secondaryText)
+                card.padding(.top, 4)
             }
-
-            NavigationLink(value: upload.videoID) {
-                HStack(alignment: .top, spacing: 10) {
-                    Color.secondary.opacity(0.15)
-                        .frame(width: 150)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay {
-                            CoverImage(url: upload.thumbnailURL)
-                        }
-                        .overlay(alignment: .bottomTrailing) {
-                            if let duration = upload.duration {
-                                Text(VideoCard.duration(duration))
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
-                                    .background(.black.opacity(0.6), in: .rect(cornerRadius: 3))
-                                    .padding(4)
-                            }
-                        }
-                        .clipShape(.rect(cornerRadius: 6))
-                    Text(upload.title)
-                        .font(.subheadline)
-                        .lineLimit(3)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(.rect)
-            }
-            // Two links in one List row: without explicit styles, a tap anywhere fires both.
-            .buttonStyle(.plain)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Theme.separator.frame(height: 1) }
+    }
+
+    private func isFresh(_ date: Date) -> Bool { Date().timeIntervalSince(date) < 24 * 60 * 60 }
+
+    private var icon: some View {
+        UserIcon(url: upload.uploaderIconURL, size: 40).frame(width: 44, height: 44).contentShape(.rect)
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavigationLink(value: upload.videoID) {
+                Theme.surface
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay { CoverImage(url: upload.thumbnailURL) }
+                    .overlay(alignment: .bottomTrailing) {
+                        if let duration = upload.duration {
+                            DurationBadge(seconds: duration)
+                        }
+                    }
+                    .clipped()
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true) // 下の題名のリンクと同じ行き先
+
+            HStack(alignment: .top, spacing: 0) {
+                NavigationLink(value: upload.videoID) {
+                    Text(verbatim: upload.title)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                VideoMenu(id: upload.videoID, title: upload.title)
+            }
+        }
+        .background(Theme.surface)
+        .clipShape(.rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).stroke(Theme.separator, lineWidth: 1) }
+    }
+}
+
+/// 丸く切り抜いたユーザーのアイコン。
+struct UserIcon: View {
+    let url: URL?
+    let size: CGFloat
+
+    var body: some View {
+        AsyncImage(url: url) { $0.resizable() } placeholder: { Theme.chip }
+            .frame(width: size, height: size)
+            .clipShape(.circle)
     }
 }
 
@@ -182,12 +289,12 @@ struct UserRow: View {
                 HStack(spacing: 4) {
                     Text(user.nickname).font(.body.weight(.medium)).lineLimit(1)
                     if user.isPremium {
-                        Image(systemName: "crown.fill").font(.caption2).foregroundStyle(.orange)
+                        Image(systemName: "crown.fill").font(.footnote).foregroundStyle(.orange)
                     }
                 }
                 if let description = user.shortDescription, !description.isEmpty {
                     Text(description)
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }

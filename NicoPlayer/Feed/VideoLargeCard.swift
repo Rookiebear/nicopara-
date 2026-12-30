@@ -69,14 +69,23 @@ struct VideoThumbnail: View {
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay { CoverImage(url: video.thumbnailURL) }
             .overlay(alignment: .bottomTrailing) {
-                Text(verbatim: VideoCard.duration(video.duration))
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 4)
-                    .background(.black.opacity(0.7), in: .rect(cornerRadius: 4))
-                    .padding(4)
+                DurationBadge(seconds: video.duration)
             }
             .clipShape(.rect(cornerRadius: 4))
+    }
+}
+
+/// サムネイルの右下に置く再生時間。
+struct DurationBadge: View {
+    let seconds: Int
+
+    var body: some View {
+        Text(verbatim: VideoCard.duration(seconds))
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4)
+            .background(.black.opacity(0.7), in: .rect(cornerRadius: 4))
+            .padding(4)
     }
 }
 
@@ -102,7 +111,22 @@ struct VideoBadges: View {
 
 /// 動画の「︙」メニュー。項目は今あるアプリの機能だけにする。
 struct VideoMenu: View {
-    let video: VideoSummary
+    let id: VideoID
+    let title: String
+    /// ローカルリストに保存する内容。nilなら、保存の項目を出さない。
+    let summary: VideoSummary?
+
+    init(video: VideoSummary) {
+        id = video.id
+        title = video.title
+        summary = video
+    }
+
+    init(id: VideoID, title: String) {
+        self.id = id
+        self.title = title
+        summary = nil
+    }
 
     @Environment(AccountStore.self) private var account
     @Environment(WatchLaterStore.self) private var watchLater
@@ -111,27 +135,27 @@ struct VideoMenu: View {
     var body: some View {
         Menu {
             if account.isLoggedIn {
-                let saved = watchLater.contains(video.id)
+                let saved = watchLater.contains(id)
                 Button(saved ? "已在稍后" : "稍后观看", systemImage: saved ? "clock.fill" : "clock") {
                     Task {
                         // 一覧を読む前に切り替えると、登録済みかどうかを取り違える。
                         await watchLater.loadIfNeeded(account.client)
-                        guard watchLater.loaded, watchLater.contains(video.id) == saved else { return }
-                        await watchLater.toggle(video.id, account.client)
+                        guard watchLater.loaded, watchLater.contains(id) == saved else { return }
+                        await watchLater.toggle(id, account.client)
                     }
                 }
             }
-            if library.item(for: video.id) != nil {
-                Button("取消收藏", systemImage: "star.slash") { library.remove([video.id]) }
-            } else {
+            if library.item(for: id) != nil {
+                Button("取消收藏", systemImage: "star.slash") { library.remove([id]) }
+            } else if let summary {
                 Menu("收藏到本地列表", systemImage: "star") {
                     ForEach(library.groups, id: \.self) { name in
-                        Button(library.displayName(name)) { library.add(video, to: name) }
+                        Button(library.displayName(name)) { library.add(summary, to: name) }
                     }
                 }
             }
-            if let url = URL(string: video.id.watchURL) {
-                ShareLink(item: url, subject: Text(verbatim: video.title)) {
+            if let url = URL(string: id.watchURL) {
+                ShareLink(item: url, subject: Text(verbatim: title)) {
                     Label("分享", systemImage: "square.and.arrow.up")
                 }
             }

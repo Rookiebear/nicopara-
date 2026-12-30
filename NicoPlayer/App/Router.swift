@@ -44,6 +44,7 @@ enum Route: Hashable {
     case watchLater
     case history
     case localList
+    case following
     case series(SeriesRef, current: VideoID?)
     case accountSettings
     case appSettings
@@ -69,6 +70,7 @@ extension View {
                 case .watchLater: WatchLaterView()
                 case .history: HistoryView()
                 case .localList: LocalListView()
+                case .following: FollowingListView()
                 case .series(let series, let current): SeriesView(series: series, current: current)
                 case .accountSettings: AccountSettingsView()
                 case .appSettings: AppSettingsView()

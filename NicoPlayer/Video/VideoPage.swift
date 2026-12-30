@@ -1,15 +1,12 @@
 import NicoKit
 import SwiftUI
 
-/// A video, Bilibili-style: the player pinned on top (‹ back to the previous video, ⌂ home to
-/// 首页), then 简介 | 弹幕 (swipe between them) with the danmaku switch on the right. Plays as
-/// soon as it opens (unless turned off in 应用设置).
+/// 動画ページ。上に映像を固定し、下は1枚の縦スクロールにする。コメントの一覧は、映像を
+/// 見せたまま、下から出るシートで開く。
 ///
 /// Fullscreen is a separate landscape screen sharing the same player, shown without the
 /// slide-up animation so switching is quick.
 struct VideoPage: View {
-    enum Section: Hashable { case info, comments }
-
     @Environment(AccountStore.self) private var account
     @Environment(Router.self) private var router
     @Environment(\.currentTab) private var currentTab
@@ -18,7 +15,8 @@ struct VideoPage: View {
     @Environment(TranslationStore.self) private var translator
     @Environment(ListenStore.self) private var listen
     @State private var page: VideoPageModel
-    @State private var section = Section.info
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showingComments = false
     @State private var isFullscreen = false
 
     init(id: VideoID) {
@@ -28,21 +26,23 @@ struct VideoPage: View {
     var body: some View {
         VStack(spacing: 0) {
             playerArea
-            sectionBar
-            Divider()
-            TabView(selection: $section) {
-                VideoInfoTab(page: page).tag(Section.info)
-                CommentsTab(page: page, comments: listComments) { seconds in
-                    page.player?.seek(to: seconds)
-                    page.player?.play()
+            ZStack {
+                VideoInfoTab(page: page, onShowComments: { setComments(visible: true) })
+                    .accessibilityHidden(showingComments)
+                if showingComments {
+                    CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
+                        page.player?.seek(to: seconds)
+                        page.player?.play()
+                    }, onClose: { setComments(visible: false) })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 }
-                .tag(Section.comments)
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .clipped()
         }
+        .background(Theme.background)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        // Only our own ‹ and ⌂: never the system back button (search used to leave it showing).
+        // Only our own close button: never the system back button (search used to leave it showing).
         .navigationBarBackButtonHidden(true)
         .task(id: account.client.userSession) {
             listen.pause()
@@ -86,7 +86,7 @@ struct VideoPage: View {
                     danmaku: overlay.comments, danmakuCounts: overlay.counts,
                     danmakuTranslations: overlayTranslations,
                     quality: qualityOptions,
-                    onBack: { dismiss() }, onHome: { router.goHome(from: currentTab) },
+                    onBack: { dismiss() },
                     onToggleFullscreen: toggleFullscreen
                 )
             } else {
@@ -123,7 +123,11 @@ struct VideoPage: View {
                     ProgressView().tint(.white).controlSize(.large)
                 }
                 VStack {
-                    PlayerNavButtons(onBack: { dismiss() }, onHome: { router.goHome(from: currentTab) })
+                    HStack {
+                        PlayerCloseButton { dismiss() }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 4)
                     Spacer()
                 }
             }
@@ -132,7 +136,7 @@ struct VideoPage: View {
         .background(Color.black.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottomLeading) {
             if let failure = page.player?.failure {
-                Text(failure).font(.caption2).foregroundStyle(.white).padding(6)
+                Text(failure).font(.footnote).foregroundStyle(.white).padding(6)
                     .background(.red.opacity(0.8), in: .rect(cornerRadius: 6)).padding(6)
             }
         }
@@ -201,73 +205,8 @@ struct VideoPage: View {
         var target: String
     }
 
-    // MARK: 简介 | 弹幕
-
-    private var sectionBar: some View {
-        HStack(spacing: 24) {
-            sectionButton("简介", .info)
-            sectionButton("弹幕 \(page.info.map { VideoCard.compact($0.counts.comment) } ?? "")", .comments)
-            Spacer()
-            Button {
-                settings.danmakuEnabled.toggle()
-            } label: {
-                // On: filled; off: outlined.
-                Image(systemName: settings.danmakuEnabled ? "text.bubble.fill" : "text.bubble")
-                    .font(.title3)
-                    .foregroundStyle(settings.danmakuEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .frame(maxHeight: .infinity)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(settings.danmakuEnabled ? "关闭弹幕" : "打开弹幕")
-        }
-        .frame(height: 42)
-        .padding(.horizontal, 16)
-    }
-
-    /// Text centred in the bar; the underline is drawn over the bottom edge and takes no
-    /// space, so the danmaku switch lines up with the text.
-    private func sectionButton(_ title: LocalizedStringKey, _ value: Section) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.25)) { section = value }
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(section == value ? .semibold : .regular))
-                .foregroundStyle(section == value ? .primary : .secondary)
-                .frame(maxHeight: .infinity)
-                .overlay(alignment: .bottom) {
-                    Capsule()
-                        .fill(section == value ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear))
-                        .frame(width: 24, height: 3)
-                }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// ‹ and ⌂ over the top corners of the player.
-struct PlayerNavButtons: View {
-    let onBack: () -> Void
-    let onHome: () -> Void
-
-    var body: some View {
-        HStack {
-            button("chevron.left", label: "返回", action: onBack)
-            Spacer()
-            button("house", label: "回到首页", action: onHome)
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
-    }
-
-    private func button(_ icon: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background(.black.opacity(0.35), in: .circle)
-        }
-        .accessibilityLabel(label)
+    private func setComments(visible: Bool) {
+        withAnimation(.easeOut(duration: 0.25)) { showingComments = visible }
     }
 }
 
