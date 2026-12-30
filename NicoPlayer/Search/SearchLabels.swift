@@ -119,3 +119,40 @@ extension SearchQuery.SortKey {
 extension SearchQuery.SortOrder {
     var label: String { L(chineseLabel) }
 }
+
+/// 並べ替えの項目と向きを1つにまとめたもの(「再生数が多い順」など)。
+struct SearchSorting: Hashable {
+    var key: SearchQuery.SortKey
+    var order: SearchQuery.SortOrder
+
+    static let all: [SearchSorting] = SearchQuery.SortKey.allCases.flatMap { key in
+        key.isOrderable ? [SearchSorting(key: key, order: .desc), SearchSorting(key: key, order: .asc)]
+            : [SearchSorting(key: key, order: .desc)]
+    }
+
+    var label: String { L(chineseLabel) }
+
+    private var chineseLabel: String {
+        let descending = order == .desc
+        return switch key {
+        case .hotLikeAndMylist: "人气从高到低"
+        case .personalized: "为你推荐"
+        case .registeredAt: descending ? "投稿从新到旧" : "投稿从旧到新"
+        case .viewCount: descending ? "播放从多到少" : "播放从少到多"
+        case .lastCommentTime: descending ? "评论从新到旧" : "评论从旧到新"
+        case .likeCount: descending ? "点赞从多到少" : "点赞从少到多"
+        case .commentCount: descending ? "评论数从多到少" : "评论数从少到多"
+        case .mylistCount: descending ? "收藏从多到少" : "收藏从少到多"
+        case .duration: descending ? "时长从长到短" : "时长从短到长"
+        }
+    }
+}
+
+extension SearchQuery {
+    /// 履歴に出す条件。「キーワード、人気が高い順」の形。
+    var conditionLabel: String {
+        var parts = [mode.label, SearchSorting(key: sort, order: order).label]
+        if hasFilters { parts.append(L("有筛选")) }
+        return parts.joined(separator: Localization.language == .english ? ", " : "、")
+    }
+}

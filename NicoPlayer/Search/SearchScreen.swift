@@ -1,20 +1,21 @@
 import NicoKit
 import SwiftUI
 
-/// Search screen, a tab of its own. 关键词: video search with the site's sort and filters
-/// (a pasted video link or a bare `sm…` ID opens the video instead). 标签: searches tags
-/// themselves and lists the matching ones; tapping a tag shows its videos.
+/// 検索タブ。検索する前は保存した検索と履歴を、検索したあとは結果を出す。
+/// 動画のリンクや `sm…` の番号を入れると、その動画を開ける。
 struct SearchScreen: View {
+    @Environment(Router.self) private var router
+    @Environment(SearchHistoryStore.self) private var history
+    @Environment(\.currentTab) private var currentTab
     @State private var text = ""
     @State private var mode = SearchQuery.Mode.keyword
-    @Environment(Router.self) private var router
-    @Environment(\.currentTab) private var currentTab
     @State private var submitted: SearchQuery?
-    @State private var isSearchPresented = false
+    @FocusState private var isEditing: Bool
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The video a pasted link or ID points to; nil for ordinary search words.
     private var linkedVideo: VideoID? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let id = VideoID(parsing: trimmed) else { return nil }
         let isLink = trimmed.contains("nicovideo.jp/watch/") || trimmed.contains("nico.ms/")
         return isLink || trimmed == id.rawValue ? id : nil
@@ -22,56 +23,230 @@ struct SearchScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Our own 关键词 / 标签 bar: the system one under the search field collapsed and
-            // reappeared when clearing the text, making everything below jump.
-            Picker("搜索类型", selection: $mode) {
-                ForEach(SearchQuery.Mode.allCases, id: \.self) { Text($0.label).tag($0) }
+            searchField
+            if isEditing, let linkedVideo {
+                Button { open(linkedVideo) } label: {
+                    Label("打开视频 \(linkedVideo.rawValue)", systemImage: "play.rectangle")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 16)
+                }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-
             Group {
-                if mode == .tag {
-                    TagSuggestionList(text: text)
+                if isEditing, mode == .tag, !trimmed.isEmpty {
+                    TagSuggestionList(text: text) { submit($0) }
                 } else if let submitted {
                     SearchResultsView(initial: submitted)
-                        .id(submitted) // new search → fresh results and paging
+                        .id(submitted) // 検索し直したら、結果もページも最初から
                 } else {
-                    ContentUnavailableView("搜索 Niconico", systemImage: "magnifyingglass",
-                                           description: Text("粘贴视频链接或输入 sm 编号可直接打开视频。"))
+                    SearchHistoryList { run($0) }
                 }
             }
             .frame(maxHeight: .infinity)
         }
+        .background(Theme.background)
+        .safeAreaInset(edge: .bottom) {
+            if isEditing || submitted != nil { modeSwitch }
+        }
         .navigationTitle("搜索")
-        .navigationBarTitleDisplayMode(.inline)
-        // Any push from here (a result, a tag): close the search field, which otherwise keeps
-        // the navigation bar (and its back button) on the next page.
-        .onChange(of: router.searchPath.count) { isSearchPresented = false }
-        .onDisappear { isSearchPresented = false }
-        .searchable(text: $text, isPresented: $isSearchPresented,
-                    prompt: mode == .tag ? "搜索标签" : "搜索视频、标签，或粘贴链接")
-        .searchSuggestions {
-            if let linkedVideo {
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 12) {
+            if submitted != nil || isEditing {
                 Button {
-                    isSearchPresented = false
-                    router.push(linkedVideo, in: currentTab)
+                    isEditing = false
+                    submitted = nil
+                    text = ""
                 } label: {
-                    Label("打开视频 \(linkedVideo.rawValue)", systemImage: "play.rectangle")
+                    Image(systemName: "chevron.left").font(.headline).frame(width: 44, height: 44).contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("返回")
+            }
+            HStack(spacing: 0) {
+                TextField("输入关键词或标签", text: $text)
+                    .font(.body)
+                    .focused($isEditing)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .onSubmit {
+                        if let linkedVideo { open(linkedVideo) } else { submit(trimmed) }
+                    }
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                        isEditing = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除")
                 }
             }
+            .padding(.leading, 12)
+            .frame(minHeight: 44)
+            .background(Theme.surface, in: .rect(cornerRadius: 6))
         }
-        .onSubmit(of: .search) {
-            if let linkedVideo {
-                isSearchPresented = false
-                router.push(linkedVideo, in: currentTab)
-                return
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    /// 画面の下に浮かせる「キーワード / タグ」。結果が出ているときは、同じ言葉で検索し直す。
+    private var modeSwitch: some View {
+        HStack(spacing: 0) {
+            modeButton(.keyword, icon: "character.bubble")
+            modeButton(.tag, icon: "tag.fill")
+        }
+        .background(Theme.chip, in: .capsule)
+        .padding(.bottom, 8)
+    }
+
+    private func modeButton(_ value: SearchQuery.Mode, icon: String) -> some View {
+        Button {
+            guard mode != value else { return }
+            mode = value
+            if !isEditing, let submitted { submit(submitted.text) }
+        } label: {
+            Label(value.label, systemImage: icon)
+                .font(.subheadline)
+                .foregroundStyle(mode == value ? Color.white : Theme.text)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(mode == value ? Theme.accentFill : .clear, in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(mode == value ? .isSelected : [])
+    }
+
+    private func submit(_ words: String) {
+        guard !words.isEmpty else { return }
+        run(SearchOptions.query(mode: mode, text: words))
+    }
+
+    private func run(_ query: SearchQuery) {
+        text = query.text
+        mode = query.mode
+        submitted = query
+        isEditing = false
+        history.record(query)
+    }
+
+    private func open(_ video: VideoID) {
+        isEditing = false
+        router.push(video, in: currentTab)
+    }
+}
+
+/// 保存した検索と検索履歴。行を押すと、そのときの条件で検索する。
+private struct SearchHistoryList: View {
+    let onSelect: (SearchQuery) -> Void
+
+    @Environment(SearchHistoryStore.self) private var store
+    @State private var isEditing = false
+    @State private var showingLimit = false
+    @State private var confirmingClear = false
+
+    var body: some View {
+        List {
+            if !store.saved.isEmpty {
+                heading("保存的搜索") {
+                    Text(verbatim: "\(store.saved.count)/\(SearchHistoryStore.savedLimit)")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                ForEach(store.saved, id: \.self) { row($0, canDelete: false) }
             }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, mode == .keyword else { return }
-            submitted = SearchOptions.query(mode: .keyword, text: trimmed)
+            if !store.history.isEmpty {
+                heading("搜索历史") {
+                    Button(isEditing ? "完成" : "编辑") { isEditing.toggle() }
+                        .font(.subheadline)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .tint(Theme.text)
+                }
+                if isEditing {
+                    Button("清空搜索历史", role: .destructive) { confirmingClear = true }
+                        .frame(minHeight: 44)
+                        .listRowBackground(Theme.background)
+                }
+                ForEach(store.history, id: \.self) { row($0, canDelete: isEditing) }
+            }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .overlay {
+            if store.saved.isEmpty, store.history.isEmpty {
+                ContentUnavailableView("搜索 Niconico", systemImage: "magnifyingglass",
+                                       description: Text("粘贴视频链接或输入 sm 编号可直接打开视频。"))
+            }
+        }
+        .alert("最多只能保存 10 条搜索", isPresented: $showingLimit) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("请先取消一条已保存的搜索。")
+        }
+        .confirmationDialog("清空搜索历史？", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("清空搜索历史", role: .destructive) {
+                store.clearHistory()
+                isEditing = false
+            }
+        }
+    }
+
+    private func heading(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack {
+            Text(title).font(.title3.bold()).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+            Spacer()
+            trailing()
+        }
+        .padding(.top, 16)
+        .listRowBackground(Theme.background)
+    }
+
+    private func row(_ query: SearchQuery, canDelete: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button { onSelect(query) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: query.text).font(.body).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(verbatim: query.conditionLabel)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            if canDelete {
+                Button { store.removeFromHistory(query) } label: {
+                    Image(systemName: "trash").foregroundStyle(.red).frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .accessibilityLabel("删除")
+            } else {
+                let saved = store.isSaved(query)
+                Button {
+                    if !store.toggleSaved(query) { showingLimit = true }
+                } label: {
+                    Image(systemName: "pin.fill")
+                        .rotationEffect(.degrees(45))
+                        .foregroundStyle(saved ? Theme.accent : Theme.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel(saved ? "取消保存搜索" : "保存搜索")
+            }
+        }
+        // 1行にボタンが2つあるので、それぞれだけが反応するようにする。
+        .buttonStyle(.borderless)
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 8))
+        .listRowBackground(Theme.background)
     }
 }
 
@@ -79,6 +254,7 @@ struct SearchScreen: View {
 /// user types. The typed text itself comes first, in case it is already the exact tag.
 private struct TagSuggestionList: View {
     let text: String
+    let onSelect: (String) -> Void
 
     @Environment(AccountStore.self) private var account
     @State private var tags: [String] = []
@@ -90,9 +266,10 @@ private struct TagSuggestionList: View {
         List {
             if !typed.isEmpty {
                 ForEach([typed] + tags.filter { $0 != typed }, id: \.self) { tag in
-                    NavigationLink(value: SearchOptions.query(mode: .tag, text: tag)) {
-                        Label(tag, systemImage: "number")
+                    Button { onSelect(tag) } label: {
+                        Label(tag, systemImage: "tag").foregroundStyle(Theme.text).frame(minHeight: 32)
                     }
+                    .listRowBackground(Theme.background)
                 }
             }
             if let error {
@@ -100,11 +277,7 @@ private struct TagSuggestionList: View {
             }
         }
         .listStyle(.plain)
-        .overlay {
-            if typed.isEmpty {
-                ContentUnavailableView("搜索标签", systemImage: "number", description: Text("输入文字，列出匹配的标签"))
-            }
-        }
+        .scrollContentBackground(.hidden)
         .task(id: typed) {
             guard !typed.isEmpty else { tags = []; return }
             // Wait for a pause in typing before asking.
@@ -120,16 +293,16 @@ private struct TagSuggestionList: View {
     }
 }
 
-/// Results for one search, with a filter bar. Changing a filter reloads from page 1 and is
-/// remembered for the next search.
+/// 1回の検索の結果。並べ替えと絞り込みを変えると最初から読み直し、次の検索にも引き継ぐ。
 struct SearchResultsView: View {
     @Environment(AccountStore.self) private var account
+    @Environment(SearchHistoryStore.self) private var history
     @State private var query: SearchQuery
     @State private var videos: [VideoSummary] = []
     @State private var lastPage: SearchPage?
     @State private var isLoading = false
     @State private var error: String?
-    @State private var showingDates = false
+    @State private var showingFilters = false
     @State private var loadedKey: TaskKey?
 
     init(initial: SearchQuery) {
@@ -137,56 +310,52 @@ struct SearchResultsView: View {
     }
 
     var body: some View {
-        // The filter bar sits above the list (pinned) rather than as a List section header,
-        // which brought large system margins; the count and related tags are tight rows.
         VStack(spacing: 0) {
-            filterBar
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            if let lastPage {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(lastPage.totalCount == 0 ? "没有找到结果" : "共 \(lastPage.totalCount.formatted()) 个结果")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if !lastPage.relatedTags.isEmpty {
-                        relatedTags(lastPage.relatedTags)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-            }
+            resultBar
             List {
-
+                if let tags = lastPage?.relatedTags, !tags.isEmpty {
+                    relatedTags(tags)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Theme.background)
+                }
                 ForEach(videos) { video in
                     VideoListRow(video: video)
                         .onAppear {
                             if video.id == videos.last?.id { Task { await loadNext() } }
                         }
                 }
-
-                if let error {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(error).foregroundStyle(.red).font(.footnote)
-                        Button("重试") { Task { videos.isEmpty ? await reload() : await loadNext() } }
+                Group {
+                    if let error {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(verbatim: error).foregroundStyle(.red).font(.footnote)
+                            Button("重试") { Task { videos.isEmpty ? await reload() : await loadNext() } }
+                        }
+                    } else if isLoading {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if lastPage?.totalCount == 0 {
+                        Text("没有找到结果").font(.subheadline).foregroundStyle(Theme.secondaryText)
                     }
-                } else if isLoading {
-                    HStack { Spacer(); ProgressView(); Spacer() }
                 }
+                .listRowSeparator(.hidden)
+                .listRowBackground(Theme.background)
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
             .contentMargins(.top, 0, for: .scrollContent)
-            // Only the list: on the whole page it also reached the horizontal tag rows, which then
-            // could be pulled down under the list.
             .refreshable { await reload() }
         }
+        .background(Theme.background)
         // Reload when the query or login changes, but not when coming back from a video.
         .task(id: TaskKey(query: query, loggedIn: account.isLoggedIn)) {
             let key = TaskKey(query: query, loggedIn: account.isLoggedIn)
             if loadedKey != key { await reload() }
         }
-        .onChange(of: query) { SearchOptions.remember(query) }
-        .sheet(isPresented: $showingDates) { DateRangeSheet(query: $query) }
+        .onChange(of: query) {
+            SearchOptions.remember(query)
+            history.record(query)
+        }
+        .sheet(isPresented: $showingFilters) { SearchFilterSheet(query: $query) }
     }
 
     /// Reload when the query changes, or when logging in/out (おすすめ is personal).
@@ -195,104 +364,81 @@ struct SearchResultsView: View {
         var loggedIn: Bool
     }
 
-    // MARK: Filter bar
-
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Menu {
-                    Picker("排序", selection: $query.sort) {
-                        ForEach(SearchQuery.SortKey.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                } label: {
-                    chip(L("排序") + "：" + query.sort.label, active: query.sort != .hotLikeAndMylist)
-                }
-
-                if query.sort.isOrderable {
-                    Button {
-                        query.order = query.order == .desc ? .asc : .desc
-                    } label: {
-                        chip(query.order.label, systemImage: query.order.systemImage, active: query.order != .desc)
-                    }
-                }
-
-                optionMenu("类型", selection: $query.kind, cases: SearchQuery.Kind.allCases, label: \.label, default: .any)
-                optionMenu("时长", selection: $query.length, cases: SearchQuery.LengthRange.allCases, label: \.label, default: .any)
-                optionMenu("投稿时间", selection: $query.posted, cases: SearchQuery.PostedRange.allCases, label: \.label, default: .any)
-                optionMenu("类别", selection: $query.genre, cases: SearchQuery.Genre.allCases, label: \.label, default: .all)
-
-                Button { showingDates = true } label: {
-                    chip(dateLabel, systemImage: "calendar", active: query.startDate != nil || query.endDate != nil)
-                }
-
-                if query.hasFilters {
-                    Button("重置筛选") {
-                        query.kind = .any
-                        query.length = .any
-                        query.posted = .any
-                        query.genre = .all
-                        query.startDate = nil
-                        query.endDate = nil
-                    }
+    /// 件数、並べ替え、絞り込み。
+    private var resultBar: some View {
+        HStack(spacing: 0) {
+            if let lastPage {
+                Text("共 \(lastPage.totalCount.formatted()) 个结果")
                     .font(.footnote)
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Menu {
+                Picker("排序", selection: sorting) {
+                    ForEach(SearchSorting.all, id: \.self) { Text(verbatim: $0.label).tag($0) }
                 }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: sorting.wrappedValue.label).lineLimit(1)
+                    Image(systemName: "arrowtriangle.down.fill").imageScale(.small)
+                }
+                .font(.subheadline)
+                .foregroundStyle(Theme.text)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
-        }
-        // Full height, never squashed by the page; and no up / down scrolling inside the row.
-        .fixedSize(horizontal: false, vertical: true)
-        .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-    }
-
-    private var dateLabel: String {
-        switch (query.startDate, query.endDate) {
-        case (nil, nil): L("日期范围")
-        case let (start?, nil): String(format: L("%@ 起"), start)
-        case let (nil, end?): String(format: L("至 %@"), end)
-        case let (start?, end?): "\(start) ~ \(end)"
-        }
-    }
-
-    private func optionMenu<Option: Hashable>(
-        _ title: String, selection: Binding<Option>, cases: [Option],
-        label: KeyPath<Option, String>, default defaultValue: Option
-    ) -> some View {
-        Menu {
-            Picker(title, selection: selection) {
-                ForEach(cases, id: \.self) { Text($0[keyPath: label]).tag($0) }
+            .padding(.trailing, 12)
+            Divider().frame(height: 24)
+            Button { showingFilters = true } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .foregroundStyle(query.hasFilters ? Theme.accent : Theme.text)
+                    .overlay(alignment: .topTrailing) {
+                        // 色だけに頼らず、点でも絞り込み中だと示す。
+                        if query.hasFilters { Circle().fill(Theme.accent).frame(width: 8, height: 8).offset(x: 6, y: -4) }
+                    }
+                    .frame(width: 48, height: 44)
+                    .contentShape(.rect)
             }
-        } label: {
-            let value = selection.wrappedValue
-            chip(value == defaultValue ? L(title) : L(title) + "：" + value[keyPath: label], active: value != defaultValue)
+            .buttonStyle(.plain)
+            .accessibilityLabel(query.hasFilters ? "筛选（已启用）" : "筛选")
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .background(Theme.surface)
     }
 
-    private func chip(_ text: String, systemImage: String? = nil, active: Bool) -> some View {
-        HStack(spacing: 3) {
-            if let systemImage { Image(systemName: systemImage) }
-            Text(text)
-            if systemImage == nil { Image(systemName: "chevron.down").font(.caption2) }
-        }
-        .font(.footnote)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .foregroundStyle(active ? Color.white : Color.primary)
-        .background(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: .capsule)
+    private var sorting: Binding<SearchSorting> {
+        Binding(
+            get: { SearchSorting(key: query.sort, order: query.sort.isOrderable ? query.order : .desc) },
+            set: { value in
+                // 2つを続けて変えると読み直しが2回走るので、まとめて入れ替える。
+                var changed = query
+                changed.sort = value.key
+                changed.order = value.order
+                query = changed
+            }
+        )
     }
 
     private func relatedTags(_ tags: [String]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(tags, id: \.self) { tag in
                     NavigationLink(value: SearchOptions.query(mode: .tag, text: tag)) {
-                        Text("#\(tag)").font(.caption)
+                        Label { Text(verbatim: tag) } icon: { Image(systemName: "tag") }
+                            .font(.footnote)
+                            .foregroundStyle(Theme.text)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 32)
+                            .background(Theme.chip, in: .capsule)
+                            .frame(minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 16)
         }
-        // Full height, never squashed by the page; and no up / down scrolling inside the row.
-        .fixedSize(horizontal: false, vertical: true)
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
     }
 
@@ -328,14 +474,20 @@ struct SearchResultsView: View {
     }
 }
 
-/// 投稿日 range (`start` / `end`), each end optional, as Japan-time dates.
-private struct DateRangeSheet: View {
+/// 絞り込み。「適用」を押すまで検索し直さない。
+private struct SearchFilterSheet: View {
     @Binding var query: SearchQuery
     @Environment(\.dismiss) private var dismiss
+    @State private var draft: SearchQuery
     @State private var useStart = false
     @State private var useEnd = false
     @State private var start = Date()
     @State private var end = Date()
+
+    init(query: Binding<SearchQuery>) {
+        _query = query
+        _draft = State(initialValue: query.wrappedValue)
+    }
 
     private static var japan: Date.ISO8601FormatStyle {
         var style = Date.ISO8601FormatStyle(timeZone: TimeZone(identifier: "Asia/Tokyo")!)
@@ -346,6 +498,12 @@ private struct DateRangeSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    optionPicker("类型", $draft.kind, SearchQuery.Kind.allCases, \.label)
+                    optionPicker("时长", $draft.length, SearchQuery.LengthRange.allCases, \.label)
+                    optionPicker("投稿时间", $draft.posted, SearchQuery.PostedRange.allCases, \.label)
+                    optionPicker("类别", $draft.genre, SearchQuery.Genre.allCases, \.label)
+                }
                 Section {
                     Toggle("开始日期", isOn: $useStart)
                     if useStart {
@@ -358,15 +516,26 @@ private struct DateRangeSheet: View {
                 } footer: {
                     Text("按日本时间的投稿日期筛选，和网页版的「開始日 / 終了日」相同。")
                 }
+                Section {
+                    Button("重置筛选") {
+                        draft.kind = .any
+                        draft.length = .any
+                        draft.posted = .any
+                        draft.genre = .all
+                        useStart = false
+                        useEnd = false
+                    }
+                }
             }
-            .navigationTitle("日期范围")
+            .navigationTitle("筛选")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
-                        query.startDate = useStart ? start.formatted(Self.japan) : nil
-                        query.endDate = useEnd ? end.formatted(Self.japan) : nil
+                    Button("应用") {
+                        draft.startDate = useStart ? start.formatted(Self.japan) : nil
+                        draft.endDate = useEnd ? end.formatted(Self.japan) : nil
+                        query = draft
                         dismiss()
                     }
                 }
@@ -376,6 +545,14 @@ private struct DateRangeSheet: View {
                 if let e = query.endDate, let date = try? Self.japan.parse(e) { useEnd = true; end = date }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+    }
+
+    private func optionPicker<Option: Hashable>(
+        _ title: LocalizedStringKey, _ selection: Binding<Option>, _ cases: [Option], _ label: KeyPath<Option, String>
+    ) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(cases, id: \.self) { Text(verbatim: $0[keyPath: label]).tag($0) }
+        }
     }
 }
