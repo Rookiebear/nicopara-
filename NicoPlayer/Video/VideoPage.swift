@@ -34,7 +34,7 @@ struct VideoPage: View {
                         page.player?.seek(to: seconds)
                         page.player?.play()
                     }, onClose: { setComments(visible: false) })
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
                 }
             }
             .clipped()

@@ -328,7 +328,11 @@ struct SearchResultsView: View {
                     if let error {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(verbatim: error).foregroundStyle(.red).font(.footnote)
-                            Button("重试") { Task { videos.isEmpty ? await reload() : await loadNext() } }
+                            Button("重试") {
+                                Task {
+                                    if videos.isEmpty { await reload() } else { await loadNext() }
+                                }
+                            }
                         }
                     } else if isLoading {
                         ProgressView().frame(maxWidth: .infinity)
