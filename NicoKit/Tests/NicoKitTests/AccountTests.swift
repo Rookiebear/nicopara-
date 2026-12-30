@@ -24,7 +24,7 @@ import Testing
         } throws: { error in
             (error as? NicoError)?.isUnauthorized == true
         }
-        #expect(NicoError.api(errorCode: "UNAUTHORIZED", reasonCode: nil).errorDescription == "登录已失效，需要重新登录")
+        #expect(NicoError.api(errorCode: "UNAUTHORIZED", reasonCode: nil).errorDescription == "ログインの有効期限が切れました。もう一度ログインしてください")
     }
 
     @Test func guestRequestHasNoCookie() {

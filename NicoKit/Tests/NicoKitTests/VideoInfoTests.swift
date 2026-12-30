@@ -38,7 +38,7 @@ private func fixture(_ name: String) throws -> Data {
             try VideoInfo.parse(watchResponse: fixture("watch-sm1-deleted"))
         }
         let message = NicoError.api(errorCode: "FORBIDDEN", reasonCode: "ADMINISTRATOR_DELETE_VIDEO").errorDescription
-        #expect(message == "视频已被管理员删除")
+        #expect(message == "動画は運営により削除されました")
     }
 
     @Test func rejectsGarbage() {
