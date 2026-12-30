@@ -1,7 +1,7 @@
 import NicoKit
 import SwiftUI
 
-/// Search screen, pushed from 首页. 关键词: video search with the site's sort and filters
+/// Search screen, a tab of its own. 关键词: video search with the site's sort and filters
 /// (a pasted video link or a bare `sm…` ID opens the video instead). 标签: searches tags
 /// themselves and lists the matching ones; tapping a tag shows its videos.
 struct SearchScreen: View {
@@ -10,7 +10,7 @@ struct SearchScreen: View {
     @Environment(Router.self) private var router
     @Environment(\.currentTab) private var currentTab
     @State private var submitted: SearchQuery?
-    @State private var isSearchPresented = true
+    @State private var isSearchPresented = false
 
     /// The video a pasted link or ID points to; nil for ordinary search words.
     private var linkedVideo: VideoID? {
@@ -48,7 +48,7 @@ struct SearchScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         // Any push from here (a result, a tag): close the search field, which otherwise keeps
         // the navigation bar (and its back button) on the next page.
-        .onChange(of: router.feedPath.count) { isSearchPresented = false }
+        .onChange(of: router.searchPath.count) { isSearchPresented = false }
         .onDisappear { isSearchPresented = false }
         .searchable(text: $text, isPresented: $isSearchPresented,
                     prompt: mode == .tag ? "搜索标签" : "搜索视频、标签，或粘贴链接")
@@ -159,7 +159,7 @@ struct SearchResultsView: View {
             List {
 
                 ForEach(videos) { video in
-                    NavigationLink(value: video.id) { VideoRow(video: video) }
+                    VideoListRow(video: video)
                         .onAppear {
                             if video.id == videos.last?.id { Task { await loadNext() } }
                         }

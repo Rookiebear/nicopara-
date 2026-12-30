@@ -105,6 +105,7 @@ struct VideoPage: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(settings.accentFill)
                     }
                     .padding()
                     .background(.black.opacity(0.6), in: .rect(cornerRadius: 10))

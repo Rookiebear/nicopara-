@@ -65,7 +65,8 @@ final class AppSettings {
         ("ja", "日本語"), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"), ("en", "English"), ("ko", "한국어"),
     ]
 
-    static let accentPresets: [String] = ["#0A84FF", "#FB7299", "#FF9500", "#34C759", "#AF52DE", "#FF3B30", "#5AC8FA", "#8E8E93"]
+    static let defaultAccentHex = "#2864C4"
+    static let accentPresets: [String] = [defaultAccentHex, "#FB7299", "#FF9500", "#34C759", "#AF52DE", "#FF3B30", "#5AC8FA", "#8E8E93"]
 
     init() {
         defaults.register(defaults: [
@@ -76,7 +77,7 @@ final class AppSettings {
             "autoplay": true, "boostRate": 2.0, "loopPlayback": false, "autoplayNext": false, "autoPictureInPicture": true,
             "defaultVideoQuality": "auto", "defaultAudioQuality": "auto",
             "translationEnabled": false, "translationTarget": "ja",
-            "accentHex": "#0A84FF", "language": "ja",
+            "accentHex": Self.defaultAccentHex, "language": "ja",
         ])
         danmakuEnabled = defaults.bool(forKey: "danmakuEnabled")
         danmakuOpacity = defaults.double(forKey: "danmakuOpacity")
@@ -102,7 +103,7 @@ final class AppSettings {
         defaultAudioQuality = defaults.string(forKey: "defaultAudioQuality") ?? "auto"
         translationEnabled = defaults.bool(forKey: "translationEnabled")
         translationTarget = defaults.string(forKey: "translationTarget") ?? "ja"
-        accentHex = defaults.string(forKey: "accentHex") ?? "#0A84FF"
+        accentHex = defaults.string(forKey: "accentHex") ?? Self.defaultAccentHex
         language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .japanese
     }
 
@@ -113,7 +114,13 @@ final class AppSettings {
                         area: danmakuArea, speed: danmakuSpeed, stroke: danmakuStroke)
     }
 
-    var accentColor: Color { Color(hex: accentHex) ?? .blue }
+    /// 文字とアイコンに使う色。初期値のときは、暗い背景でも読める明るい青にする。
+    var accentColor: Color {
+        accentHex.uppercased() == Self.defaultAccentHex ? Theme.accent : Color(hex: accentHex) ?? Theme.accent
+    }
+
+    /// ボタンや選択中のチップの塗りに使う色。
+    var accentFill: Color { Color(hex: accentHex) ?? Theme.accentFill }
 
     /// What 屏蔽 hides; `ng` is the account's NG list when syncing.
     func filterOptions(ng: [NGItem]) -> DanmakuFilterOptions {

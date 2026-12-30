@@ -29,6 +29,8 @@ enum Localization {
     static let table: [String: (String, String)] = [
         // Tabs and navigation
         "首页": ("Home", "ホーム"), "关注": ("Following", "フォロー"), "我的": ("Me", "マイページ"),
+        "排行榜": ("Ranking", "ランキング"), "关注动态": ("Following", "フォロー新着"), "更多操作": ("More", "その他の操作"),
+        "第 %lld 名": ("No. %lld", "%lld位"), "选择分区": ("Choose a genre", "ジャンルを選ぶ"),
         "推荐": ("For You", "おすすめ"), "分区": ("Genres", "ジャンル"),
         "为你推荐": ("For You", "あなたへのおすすめ"),
         "搜索视频、标签，或粘贴链接": ("Search videos, tags, or paste a link", "動画・タグを検索、またはリンクを貼り付け"),

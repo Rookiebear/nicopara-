@@ -1,61 +1,68 @@
 import NicoKit
 import SwiftUI
 
-/// Search result row: thumbnail on the left, title and stats on the right.
+/// 一覧の1行。左にサムネイル、右に題名、投稿日、件数を置く。
 struct VideoRow: View {
     let video: VideoSummary
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Color.secondary.opacity(0.15)
-                .frame(width: 132)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .overlay {
-                    CoverImage(url: video.thumbnailURL)
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    Text(VideoCard.duration(video.duration))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(.black.opacity(0.6), in: .rect(cornerRadius: 3))
-                        .padding(4)
-                }
-                .clipShape(.rect(cornerRadius: 6))
+        HStack(alignment: .top, spacing: 8) {
+            VideoThumbnail(video: video)
+                .frame(width: 128)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(video.title)
+                Text(verbatim: video.title)
                     .font(.subheadline)
+                    .foregroundStyle(Theme.text)
                     .lineLimit(2)
-                Text(ownerAndDate)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                // One line that may shrink, never wider than the row (a forced width made long
-                // numbers push whole rows sideways in the ranking).
-                HStack(spacing: 10) {
-                    StatLabel(icon: "play.rectangle", value: VideoCard.compact(video.counts.view))
-                    StatLabel(icon: "text.bubble", value: VideoCard.compact(video.counts.comment))
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    if let date = video.registeredAt {
+                        Text(verbatim: date.formatted(date: .numeric, time: .omitted))
+                    }
+                    VideoBadges(video: video)
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-                if video.isPaymentRequired {
-                    Text("付费").font(.caption2.bold()).foregroundStyle(.orange)
-                }
+                stats
             }
+            .font(.footnote)
+            .foregroundStyle(Theme.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(minHeight: 72)
     }
 
-    /// "惑井 · 2026/8/21", one line.
-    private var ownerAndDate: String {
-        [video.ownerName, video.registeredAt?.formatted(date: .numeric, time: .omitted)]
-            .compactMap { $0 }
-            .joined(separator: " · ")
+    /// 幅が足りないときは、マイリスト数、いいね数の順に省く。文字は縮めない。
+    private var stats: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { view; comment; like; mylist }
+            HStack(spacing: 12) { view; comment; like }
+            HStack(spacing: 12) { view; comment }
+        }
+        .lineLimit(1)
+    }
+
+    private var view: some View { StatLabel(icon: "play.fill", value: VideoCard.compact(video.counts.view)) }
+    private var comment: some View { StatLabel(icon: "text.bubble.fill", value: VideoCard.compact(video.counts.comment)) }
+    private var like: some View { StatLabel(icon: "heart.fill", value: VideoCard.compact(video.counts.like)) }
+    private var mylist: some View { StatLabel(icon: "folder.fill", value: VideoCard.compact(video.counts.mylist)) }
+}
+
+/// `List` の中の動画の1行。行を押すと動画を開き、右上の「︙」だけは別に押せる。
+/// リンクを背面に置くのは、`List` が付ける右端の矢印を出さないため。
+struct VideoListRow: View {
+    let video: VideoSummary
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            VideoRow(video: video)
+            VideoMenu(video: video)
+        }
+        .background {
+            NavigationLink(value: video.id) { EmptyView() }.opacity(0)
+        }
+        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0))
+        .listRowBackground(Theme.background)
     }
 }
 

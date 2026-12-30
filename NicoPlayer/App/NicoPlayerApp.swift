@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 @main
 struct NicoPlayerApp: App {
@@ -14,6 +15,8 @@ struct NicoPlayerApp: App {
     @State private var settings = AppSettings()
     @State private var translator = TranslationStore()
     @State private var listen = ListenStore()
+    /// マイページのタブに出す、自分のアイコン。
+    @State private var avatar: UIImage?
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -27,17 +30,31 @@ struct NicoPlayerApp: App {
             @Bindable var router = router
             @Bindable var listen = listen
             TabView(selection: $router.tab) {
-                Tab("首页", systemImage: "house", value: Router.Tab.feed) {
+                Tab("首页", systemImage: "tv", value: Router.Tab.feed) {
                     NavigationStack(path: $router.feedPath) { HomeView().nicoDestinations() }
                         .environment(\.currentTab, .feed)
                 }
-                Tab("关注", systemImage: "heart.text.square", value: Router.Tab.follow) {
+                Tab("排行榜", systemImage: "crown", value: Router.Tab.ranking) {
+                    NavigationStack(path: $router.rankingPath) { RankingView().nicoDestinations() }
+                        .environment(\.currentTab, .ranking)
+                }
+                Tab("搜索", systemImage: "magnifyingglass", value: Router.Tab.search) {
+                    NavigationStack(path: $router.searchPath) { SearchScreen().nicoDestinations() }
+                        .environment(\.currentTab, .search)
+                }
+                Tab("关注动态", systemImage: "star", value: Router.Tab.follow) {
                     NavigationStack(path: $router.followPath) { FollowView().nicoDestinations() }
                         .environment(\.currentTab, .follow)
                 }
-                Tab("我的", systemImage: "person.crop.circle", value: Router.Tab.me) {
+                Tab(value: Router.Tab.me) {
                     NavigationStack(path: $router.mePath) { MyView().nicoDestinations() }
                         .environment(\.currentTab, .me)
+                } label: {
+                    Label {
+                        Text("我的")
+                    } icon: {
+                        if let avatar { Image(uiImage: avatar) } else { Image(systemName: "person.crop.circle") }
+                    }
                 }
             }
             // 听视频: the page full screen; when closed while playing, a small bar above the tabs.
@@ -62,9 +79,25 @@ struct NicoPlayerApp: App {
             // Rebuild every screen in the new language.
             .id(settings.language)
             .task { await account.refresh() }
+            .task(id: account.account?.iconURL) { avatar = await TabAvatar.load(account.account?.iconURL) }
             // Back from the background (e.g. after changing the avatar on the website): reload
             // the account so 我的 shows the new nickname / avatar.
             .onChange(of: scenePhase) { if scenePhase == .active { Task { await account.refresh() } } }
         }
+    }
+}
+
+/// 下部タブに置く大きさに丸く切り抜いたアイコン。タブは画像を自動で縮めない。
+@MainActor
+private enum TabAvatar {
+    static func load(_ url: URL?) async -> UIImage? {
+        guard let url, let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: 26, height: 26)
+        return UIGraphicsImageRenderer(size: bounds.size).image { _ in
+            UIBezierPath(ovalIn: bounds).addClip()
+            image.draw(in: bounds)
+        }
+        .withRenderingMode(.alwaysOriginal)
     }
 }

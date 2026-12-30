@@ -7,6 +7,7 @@ struct MyView: View {
     @Environment(AccountStore.self) private var store
     @Environment(WatchLaterStore.self) private var watchLater
     @Environment(LocalLibrary.self) private var library
+    @Environment(AppSettings.self) private var settings
     @State private var showingLogin = false
     @State private var confirmingLogout = false
 
@@ -107,6 +108,7 @@ struct MyView: View {
                 }
                 Button("登录 Niconico") { showingLogin = true }
                     .buttonStyle(.borderedProminent)
+                    .tint(settings.accentFill)
                 if let error = store.lastError {
                     Text(error).foregroundStyle(.red).font(.footnote)
                 }

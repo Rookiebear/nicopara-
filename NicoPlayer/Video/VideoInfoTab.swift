@@ -63,6 +63,7 @@ struct VideoInfoTab: View {
                         } else {
                             Button("关注") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
                                 .buttonStyle(.borderedProminent)
+                                .tint(settings.accentFill)
                         }
                     }
                     .buttonBorderShape(.capsule)

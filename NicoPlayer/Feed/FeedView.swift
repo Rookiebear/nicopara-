@@ -1,67 +1,28 @@
 import NicoKit
 import SwiftUI
 
-/// 首页: 推荐 | 分区 along the top (swipe between them), with the search pill above.
+/// ホーム。上端にアプリ名と設定、下におすすめを1列で並べる。
 struct HomeView: View {
-    enum Page: String, CaseIterable {
-        case recommend = "推荐"
-        case genres = "分区"
-    }
-
-    @State private var page = Page.recommend
-
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 32) {
-                ForEach(Page.allCases, id: \.self) { item in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.25)) { page = item }
-                    } label: {
-                        Text(L(item.rawValue))
-                            .font(.subheadline.weight(page == item ? .semibold : .regular))
-                            .foregroundStyle(page == item ? .primary : .secondary)
-                            .frame(maxHeight: .infinity)
-                            .overlay(alignment: .bottom) {
-                                Capsule()
-                                    .fill(page == item ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear))
-                                    .frame(width: 20, height: 3)
-                            }
-                    }
-                    .buttonStyle(.plain)
+        FeedView()
+            .background(Theme.background)
+            .navigationTitle("首页")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) { Text(verbatim: "") }
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(verbatim: "nicopara")
+                        .font(.title2.bold())
+                        .foregroundStyle(Theme.text)
+                        .fixedSize()
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: Route.appSettings) { Image(systemName: "gearshape.fill") }
+                        .accessibilityLabel("应用设置")
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 36)
-            .padding(.bottom, 8)
-
-            TabView(selection: $page) {
-                FeedView().tag(Page.recommend)
-                GenreGridView().tag(Page.genres)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-        }
-        .navigationTitle("首页")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // Bilibili-style search pill across the top of the home page.
-            ToolbarItem(placement: .principal) {
-                NavigationLink(value: Route.search) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                        Text("搜索视频、标签，或粘贴链接")
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .frame(maxWidth: .infinity)
-                    .background(.quaternary, in: .capsule)
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 }
 
@@ -70,8 +31,6 @@ struct HomeView: View {
 struct FeedView: View {
     @Environment(AccountStore.self) private var account
     @Environment(FeedStore.self) private var feed
-
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
         ScrollView {
@@ -83,18 +42,16 @@ struct FeedView: View {
                     .padding(.horizontal)
             }
 
-            LazyVGrid(columns: columns, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 ForEach(feed.videos) { video in
-                    NavigationLink(value: video.id) {
-                        VideoCard(video: video)
-                    }
-                    .buttonStyle(.plain)
-                    .onAppear {
-                        if video.id == feed.videos.last?.id { Task { await feed.loadMore(account.client) } }
-                    }
+                    VideoLargeCard(video: video)
+                        .onAppear {
+                            if video.id == feed.videos.last?.id { Task { await feed.loadMore(account.client) } }
+                        }
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
 
             footer.padding(.vertical, 20)
         }
