@@ -49,6 +49,9 @@ extension NicoError: LocalizedError {
         "FORBIDDEN": "ページを表示できません。リンクを確認してください",
         "INVALID_PARAMETER": "動画が存在しないか、削除されています",
         "NOT_FOUND": "動画が存在しないか、削除されています",
+        "REACHED_LIMIT_BY_USER": "マイリスト全体の登録数が上限に達しています",
+        "REACHED_LIMIT_BY_MYLIST": "このマイリストの登録数が上限に達しています",
+        "CREATE_LIMIT_EXCEEDED": "作成できるマイリストの数が上限に達しています",
         "MAINTENANCE": "ニコニコはメンテナンス中です",
         "UNAUTHORIZED": "ログインの有効期限が切れました。もう一度ログインしてください",
     ]

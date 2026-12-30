@@ -131,6 +131,7 @@ struct VideoMenu: View {
     @Environment(AccountStore.self) private var account
     @Environment(WatchLaterStore.self) private var watchLater
     @Environment(LocalLibrary.self) private var library
+    @State private var showingMylists = false
 
     var body: some View {
         Menu {
@@ -144,6 +145,9 @@ struct VideoMenu: View {
                         await watchLater.toggle(id, account.client)
                     }
                 }
+            }
+            if account.isLoggedIn {
+                Button("添加到我的列表", systemImage: "folder.badge.plus") { showingMylists = true }
             }
             if library.item(for: id) != nil {
                 Button("取消收藏", systemImage: "star.slash") { library.remove([id]) }
@@ -168,5 +172,6 @@ struct VideoMenu: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("更多操作")
+        .sheet(isPresented: $showingMylists) { AddToMylistSheet(video: id) }
     }
 }

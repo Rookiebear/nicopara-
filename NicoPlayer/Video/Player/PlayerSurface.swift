@@ -29,6 +29,9 @@ struct PlayerSurface: View {
     var quality = PlayerQualityOptions()
     /// 縦向きだけ: 左上の「閉じる」。操作ボタンと一緒に出る。
     var onBack: (() -> Void)?
+    /// 連続再生の前後の動画。移る先がなければnil。
+    var onPrevious: (() -> Void)?
+    var onNext: (() -> Void)?
     let onToggleFullscreen: () -> Void
 
     @Environment(AppSettings.self) private var settings
@@ -128,7 +131,8 @@ struct PlayerSurface: View {
         ZStack {
             Color.black.opacity(0.4).allowsHitTesting(false)
 
-            HStack(spacing: 32) {
+            HStack(spacing: isQueued ? 12 : 32) {
+                if isQueued { queueButton("backward.end.fill", label: "上一个视频", action: onPrevious) }
                 skipButton(-10, icon: "gobackward.10", label: "后退 10 秒")
                 Button { model.togglePlay(); scheduleHide() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
@@ -138,6 +142,7 @@ struct PlayerSurface: View {
                 }
                 .accessibilityLabel(model.isPlaying ? "暂停" : "播放")
                 skipButton(10, icon: "goforward.10", label: "前进 10 秒")
+                if isQueued { queueButton("forward.end.fill", label: "下一个视频", action: onNext) }
             }
 
             VStack(spacing: 0) {
@@ -184,6 +189,10 @@ struct PlayerSurface: View {
                     controlIcon(model.isPlaying ? "pause.fill" : "play.fill")
                 }
                 .accessibilityLabel(model.isPlaying ? "暂停" : "播放")
+                if isQueued {
+                    queueButton("backward.end.fill", label: "上一个视频", action: onPrevious)
+                    queueButton("forward.end.fill", label: "下一个视频", action: onNext)
+                }
                 PlayerProgress(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
                 danmakuToggle
                 fullscreenButton
@@ -207,6 +216,15 @@ struct PlayerSurface: View {
             Image(systemName: icon).font(.title).frame(width: 48, height: 48).contentShape(.rect)
         }
         .accessibilityLabel(label)
+    }
+
+    private var isQueued: Bool { onPrevious != nil || onNext != nil }
+
+    private func queueButton(_ icon: String, label: LocalizedStringKey, action: (() -> Void)?) -> some View {
+        Button { action?() } label: { controlIcon(icon) }
+            .disabled(action == nil)
+            .opacity(action == nil ? 0.4 : 1)
+            .accessibilityLabel(label)
     }
 
     private var danmakuToggle: some View {

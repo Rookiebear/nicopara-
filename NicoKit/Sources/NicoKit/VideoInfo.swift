@@ -59,6 +59,8 @@ public struct VideoInfo: Sendable, Equatable {
 
     /// Where to fetch this video's comments (danmaku). Nil if the video has none.
     public var commentSource: CommentSource?
+    /// 投稿先のコメントスレッドの番号。マイリストに追加するとき、動画を指す番号としても使う。
+    public var threadID: String?
     /// Logged in only: whether the viewer has liked (いいね) this video / follows the uploader.
     public var isLiked: Bool?
     public var isFollowingUploader: Bool?
@@ -149,6 +151,7 @@ extension VideoInfo {
             commentSource: api.comment?.value?.nvComment.map {
                 CommentSource(server: $0.server, threadKey: $0.threadKey, params: $0.params)
             },
+            threadID: api.comment?.value?.threads?.value?.first { $0.isDefaultPostTarget == true }?.id.value,
             isLiked: video.viewer?.value?.like?.isLiked,
             isFollowingUploader: api.owner?.viewer?.value?.isFollowing,
             series: api.series?.value.map { SeriesRef(id: $0.id.value, title: $0.title) }
@@ -200,7 +203,12 @@ private struct WatchResponse: Decodable {
             var threadKey: String
             var params: JSONValue
         }
+        struct Thread: Decodable {
+            var id: LooseID
+            var isDefaultPostTarget: Bool?
+        }
         var nvComment: NvComment?
+        var threads: Lenient<[Thread]>?
     }
 
     struct Series: Decodable {

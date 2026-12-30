@@ -21,9 +21,19 @@ struct SearchScreen: View {
         return isLink || trimmed == id.rawValue ? id : nil
     }
 
+    /// 貼り付けたリンクが指すマイリスト。
+    private var linkedMylist: Mylist? { Mylist.id(inLink: trimmed).map { Mylist(id: $0) } }
+
     var body: some View {
         VStack(spacing: 0) {
             searchField
+            if isEditing, let linkedMylist {
+                Button { open(linkedMylist) } label: {
+                    Label("打开我的列表 \(linkedMylist.id)", systemImage: "folder")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 16)
+                }
+            }
             if isEditing, let linkedVideo {
                 Button { open(linkedVideo) } label: {
                     Label("打开视频 \(linkedVideo.rawValue)", systemImage: "play.rectangle")
@@ -73,7 +83,13 @@ struct SearchScreen: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .onSubmit {
-                        if let linkedVideo { open(linkedVideo) } else { submit(trimmed) }
+                        if let linkedVideo {
+                            open(linkedVideo)
+                        } else if let linkedMylist {
+                            open(linkedMylist)
+                        } else {
+                            submit(trimmed)
+                        }
                     }
                 if !text.isEmpty {
                     Button {
@@ -136,6 +152,11 @@ struct SearchScreen: View {
         submitted = query
         isEditing = false
         history.record(query)
+    }
+
+    private func open(_ mylist: Mylist) {
+        isEditing = false
+        router.push(Route.mylist(mylist, isOwn: false), in: currentTab)
     }
 
     private func open(_ video: VideoID) {

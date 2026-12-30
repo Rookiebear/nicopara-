@@ -19,15 +19,21 @@ struct VideoPage: View {
     @State private var showingComments = false
     @State private var isFullscreen = false
 
-    init(id: VideoID) {
+    private let queue: PlaybackQueue?
+
+    /// `queue` があれば、終わったら並びの次の動画へ、同じページのまま移る(全画面も保つ)。
+    init(id: VideoID, queue: PlaybackQueue? = nil) {
+        self.queue = queue
         _page = State(initialValue: VideoPageModel(id: id))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             playerArea
+            if let queue { queueBar(queue) }
             ZStack {
                 VideoInfoTab(page: page, onShowComments: { setComments(visible: true) })
+                    .id(page.id)
                     .accessibilityHidden(showingComments)
                 if showingComments {
                     CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
@@ -44,7 +50,7 @@ struct VideoPage: View {
         .toolbar(.hidden, for: .tabBar)
         // Only our own close button: never the system back button (search used to leave it showing).
         .navigationBarBackButtonHidden(true)
-        .task(id: account.client.userSession) {
+        .task(id: LoadKey(video: page.id, session: account.client.userSession)) {
             listen.pause()
             page.boostRate = Float(settings.boostRate)
             page.loops = settings.loopPlayback
@@ -53,7 +59,8 @@ struct VideoPage: View {
         }
         .onChange(of: settings.loopPlayback) { page.loops = settings.loopPlayback }
         .onChange(of: settings.boostRate) { page.boostRate = Float(settings.boostRate) }
-        .onChange(of: page.endedCount) { playNext() }
+        // 次の動画に替わると0に戻るので、増えたときだけ次へ進む。
+        .onChange(of: page.endedCount) { old, new in if new > old { playNext() } }
         // Translate the top / bottom danmaku up front: they are few, and their translation
         // must be ready when they appear (scrolling danmaku are not translated).
         .task(id: TranslationKey(loaded: page.commentsLoaded, enabled: settings.translationEnabled,
@@ -70,8 +77,11 @@ struct VideoPage: View {
                     model: player, title: page.info?.title ?? "",
                     danmaku: overlay.comments, danmakuCounts: overlay.counts,
                     danmakuTranslations: overlayTranslations, quality: qualityOptions,
-                    onExit: toggleFullscreen
+                    onExit: toggleFullscreen,
+                    onPrevious: step(-1), onNext: step(1)
                 )
+            } else {
+                fullscreenPlaceholder
             }
         }
     }
@@ -87,6 +97,7 @@ struct VideoPage: View {
                     danmakuTranslations: overlayTranslations,
                     quality: qualityOptions,
                     onBack: { dismiss() },
+                    onPrevious: step(-1), onNext: step(1),
                     onToggleFullscreen: toggleFullscreen
                 )
             } else {
@@ -106,6 +117,9 @@ struct VideoPage: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(settings.accentFill)
+                        if let next = step(1) {
+                            Button("下一个视频", action: next).buttonStyle(.bordered).tint(.white)
+                        }
                     }
                     .padding()
                     .background(.black.opacity(0.6), in: .rect(cornerRadius: 10))
@@ -165,12 +179,71 @@ struct VideoPage: View {
 
     /// 播完自动播放下一个: the next video of the series if known, else the first related one.
     private func playNext() {
+        if queue != nil {
+            if !settings.loopPlayback { step(1)?() }
+            return
+        }
         guard settings.autoplayNext, !settings.loopPlayback else { return }
         Task {
             guard let next = await page.nextVideo(account.client) else { return }
             if isFullscreen { toggleFullscreen() }
             router.push(next, in: currentTab)
         }
+    }
+
+    // MARK: 連続再生
+
+    private struct LoadKey: Equatable {
+        var video: VideoID
+        var session: String?
+    }
+
+    /// 並びの前後の動画へ移る操作。移る先がなければnil。
+    private func step(_ offset: Int) -> (() -> Void)? {
+        guard let target = queue?.video(offset, from: page.id) else { return nil }
+        return {
+            page.player?.pause()
+            page = VideoPageModel(id: target)
+        }
+    }
+
+    private func queueBar(_ queue: PlaybackQueue) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "list.bullet")
+            Text(verbatim: queue.title).lineLimit(1)
+            Spacer(minLength: 0)
+            if let index = queue.ids.firstIndex(of: page.id) {
+                Text(verbatim: "\(index + 1) / \(queue.ids.count)").monospacedDigit().fixedSize()
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 36)
+        .background(Theme.surface)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 全画面のまま次の動画を読み込んでいる間と、再生できなかったときの表示。
+    private var fullscreenPlaceholder: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 12) {
+                if let message = page.loadError ?? page.playError {
+                    Text(verbatim: message).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center)
+                    if let next = step(1) { Button("下一个视频", action: next).buttonStyle(.bordered).tint(.white) }
+                } else {
+                    ProgressView().tint(.white).controlSize(.large)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Button(action: toggleFullscreen) {
+                Image(systemName: "chevron.left").font(.title3).foregroundStyle(.white)
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .accessibilityLabel("退出全屏")
+        }
+        .statusBarHidden()
     }
 
     // MARK: Danmaku
@@ -219,6 +292,8 @@ struct FullscreenPlayer: View {
     var danmakuTranslations: [String: String] = [:]
     var quality = PlayerQualityOptions()
     let onExit: () -> Void
+    var onPrevious: (() -> Void)?
+    var onNext: (() -> Void)?
 
     var body: some View {
         ZStack {
@@ -227,7 +302,7 @@ struct FullscreenPlayer: View {
             HiddenVolumeView().frame(width: 1, height: 1)
             PlayerSurface(model: model, title: title, isFullscreen: true, danmaku: danmaku,
                           danmakuCounts: danmakuCounts, danmakuTranslations: danmakuTranslations,
-                          quality: quality, onToggleFullscreen: onExit)
+                          quality: quality, onPrevious: onPrevious, onNext: onNext, onToggleFullscreen: onExit)
                 .ignoresSafeArea()
         }
         .background(.black)

@@ -45,9 +45,28 @@ enum Route: Hashable {
     case history
     case localList
     case following
+    case mylists
+    case mylist(Mylist, isOwn: Bool)
     case series(SeriesRef, current: VideoID?)
     case accountSettings
     case appSettings
+}
+
+/// 連続再生の並び(マイリスト、シリーズ)。
+struct PlaybackQueue: Hashable {
+    var title: String
+    var ids: [VideoID]
+
+    func video(_ step: Int, from id: VideoID) -> VideoID? {
+        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + step) else { return nil }
+        return ids[index + step]
+    }
+}
+
+/// 連続再生で開く動画。
+struct QueuedVideo: Hashable {
+    var id: VideoID
+    var queue: PlaybackQueue
 }
 
 extension EnvironmentValues {
@@ -59,6 +78,7 @@ extension View {
     /// Where links inside any tab lead.
     func nicoDestinations() -> some View {
         navigationDestination(for: VideoID.self) { VideoPage(id: $0) }
+            .navigationDestination(for: QueuedVideo.self) { VideoPage(id: $0.id, queue: $0.queue) }
             .navigationDestination(for: NicoUser.self) { UserPageView(user: $0) }
             .navigationDestination(for: SearchQuery.self) { query in
                 SearchResultsView(initial: query)
@@ -71,6 +91,8 @@ extension View {
                 case .history: HistoryView()
                 case .localList: LocalListView()
                 case .following: FollowingListView()
+                case .mylists: MyMylistsView()
+                case .mylist(let mylist, let isOwn): MylistView(mylist: mylist, isOwn: isOwn)
                 case .series(let series, let current): SeriesView(series: series, current: current)
                 case .accountSettings: AccountSettingsView()
                 case .appSettings: AppSettingsView()

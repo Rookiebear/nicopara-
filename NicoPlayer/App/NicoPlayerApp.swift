@@ -16,6 +16,7 @@ struct NicoPlayerApp: App {
     @State private var translator = TranslationStore()
     @State private var listen = ListenStore()
     @State private var searchHistory = SearchHistoryStore()
+    @State private var mylists = MylistStore()
     /// マイページのタブに出す、自分のアイコン。
     @State private var avatar: UIImage?
     @Environment(\.scenePhase) private var scenePhase
@@ -76,6 +77,7 @@ struct NicoPlayerApp: App {
             .environment(translator)
             .environment(listen)
             .environment(searchHistory)
+            .environment(mylists)
             .tint(settings.accentColor)
             .environment(\.locale, Locale(identifier: settings.language.rawValue))
             // Rebuild every screen in the new language.

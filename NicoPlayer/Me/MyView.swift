@@ -20,7 +20,8 @@ struct MyView: View {
 
             row("历史观看", icon: "clock.arrow.circlepath", route: .history)
             row("稍后观看", icon: "clock", route: .watchLater, count: watchLater.loaded ? watchLater.totalCount : nil)
-            row("本地列表", icon: "folder", route: .localList, count: library.items.count)
+            if store.isLoggedIn { row("我的列表", icon: "folder", route: .mylists) }
+            row("本地列表", icon: "iphone", route: .localList, count: library.items.count)
             groupDivider
 
             if store.isLoggedIn {

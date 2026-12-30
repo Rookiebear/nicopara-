@@ -52,10 +52,16 @@ struct VideoRow: View {
 /// リンクを背面に置くのは、`List` が付ける右端の矢印を出さないため。
 struct VideoListRow: View {
     let video: VideoSummary
+    var memo: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            VideoRow(video: video)
+            VStack(alignment: .leading, spacing: 4) {
+                VideoRow(video: video)
+                if let memo {
+                    Text(verbatim: memo).font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+            }
             VideoMenu(video: video)
         }
         .background {

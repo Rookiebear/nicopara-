@@ -273,12 +273,16 @@ struct VideoActionBar: View {
     @Environment(Router.self) private var router
     @Environment(\.currentTab) private var currentTab
     @State private var isTogglingWatchLater = false
+    @State private var showingMylists = false
 
     var body: some View {
         if let info = page.info {
             HStack(alignment: .top, spacing: 0) {
                 let saved = library.item(for: info.id)
                 Menu {
+                    if account.isLoggedIn {
+                        Button("添加到我的列表", systemImage: "folder.badge.plus") { showingMylists = true }
+                    }
                     if let saved {
                         Section("在「\(library.displayName(saved.group))」里") {
                             ForEach(library.groups.filter { $0 != saved.group }, id: \.self) { name in
@@ -317,6 +321,7 @@ struct VideoActionBar: View {
                 action("house", "回到首页") { router.goHome(from: currentTab) }
             }
             .buttonStyle(.plain)
+            .sheet(isPresented: $showingMylists) { AddToMylistSheet(video: info.id) }
             .task(id: account.client.userSession) { await watchLater.loadIfNeeded(account.client) }
         }
     }

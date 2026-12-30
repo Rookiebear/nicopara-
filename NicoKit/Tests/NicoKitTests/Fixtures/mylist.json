@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "status": 200
+ },
+ "data": {
+  "mylist": {
+   "id": 123,
+   "name": "テスト用",
+   "description": "説明",
+   "decoratedDescriptionHtml": "説明",
+   "defaultSortKey": "addedAt",
+   "defaultSortOrder": "asc",
+   "isPublic": true,
+   "hasNext": true,
+   "hasInvisibleItems": true,
+   "totalItemCount": 3,
+   "isFollowing": false,
+   "owner": {
+    "ownerType": "user",
+    "id": "1",
+    "name": "作成者",
+    "iconUrl": "https://example.com/i"
+   },
+   "items": [
+    {
+     "itemId": 1000000001,
+     "watchId": "sm1001",
+     "description": "",
+     "addedAt": "2020-02-01T00:00:00+09:00",
+     "status": "public",
+     "video": {
+      "type": "essential",
+      "id": "sm1001",
+      "title": "動画1",
+      "registeredAt": "2020-01-02T03:04:05+09:00",
+      "count": {
+       "view": 10,
+       "comment": 2,
+       "mylist": 3,
+       "like": 4
+      },
+      "thumbnail": {
+       "url": "https://example.com/sm1001",
+       "middleUrl": null,
+       "largeUrl": null,
+       "nHdUrl": null
+      },
+      "duration": 90,
+      "isChannelVideo": false,
+      "isPaymentRequired": false,
+      "owner": {
+       "ownerType": "user",
+       "id": "1",
+       "name": "投稿者",
+       "iconUrl": "https://example.com/i"
+      }
+     }
+    },
+    {
+     "itemId": 1000000002,
+     "watchId": "sm1002",
+     "description": "",
+     "addedAt": "2020-02-02T00:00:00+09:00",
+     "status": "deleted",
+     "video": null
+    },
+    {
+     "itemId": 1000000003,
+     "watchId": "sm1003",
+     "description": "メモ",
+     "addedAt": "2020-02-03T00:00:00+09:00",
+     "status": "public",
+     "video": {
+      "type": "essential",
+      "id": "sm1003",
+      "title": "動画3",
+      "registeredAt": "2020-01-02T03:04:05+09:00",
+      "count": {
+       "view": 10,
+       "comment": 2,
+       "mylist": 3,
+       "like": 4
+      },
+      "thumbnail": {
+       "url": "https://example.com/sm1003",
+       "middleUrl": null,
+       "largeUrl": null,
+       "nHdUrl": null
+      },
+      "duration": 90,
+      "isChannelVideo": false,
+      "isPaymentRequired": false,
+      "owner": {
+       "ownerType": "user",
+       "id": "1",
+       "name": "投稿者",
+       "iconUrl": "https://example.com/i"
+      }
+     }
+    }
+   ]
+  }
+ }
+}
