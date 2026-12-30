@@ -40,6 +40,10 @@ final class AppSettings {
     var autoPictureInPicture: Bool { didSet { save(autoPictureInPicture, "autoPictureInPicture") } }
     /// "auto", or a height like "720".
     var defaultVideoQuality: String { didSet { save(defaultVideoQuality, "defaultVideoQuality") } }
+    /// モバイル通信のときだけ、いちばん低い画質で始める。
+    var savesCellularData: Bool { didSet { save(savesCellularData, "savesCellularData") } }
+    /// 動画ページを閉じても、小さいプレイヤーで再生を続ける。
+    var miniPlayer: Bool { didSet { save(miniPlayer, "miniPlayer") } }
     /// "auto", "high" or "low".
     var defaultAudioQuality: String { didSet { save(defaultAudioQuality, "defaultAudioQuality") } }
 
@@ -77,6 +81,7 @@ final class AppSettings {
             "hideFixed": false, "hideScrolling": false, "hideEasy": false, "hideOwner": false,
             "mergeDuplicates": false, "countDuplicates": true, "ngLevel": "medium", "syncAccountNG": true,
             "autoplay": true, "boostRate": 2.0, "loopPlayback": false, "autoplayNext": false, "autoPictureInPicture": true,
+            "savesCellularData": false, "miniPlayer": true,
             "defaultVideoQuality": "auto", "defaultAudioQuality": "auto",
             "translationEnabled": false, "translationTarget": "ja",
             "accentHex": Self.defaultAccentHex, "language": "ja",
@@ -102,6 +107,8 @@ final class AppSettings {
         loopPlayback = defaults.bool(forKey: "loopPlayback")
         autoplayNext = defaults.bool(forKey: "autoplayNext")
         autoPictureInPicture = defaults.bool(forKey: "autoPictureInPicture")
+        savesCellularData = defaults.bool(forKey: "savesCellularData")
+        miniPlayer = defaults.bool(forKey: "miniPlayer")
         defaultVideoQuality = defaults.string(forKey: "defaultVideoQuality") ?? "auto"
         defaultAudioQuality = defaults.string(forKey: "defaultAudioQuality") ?? "auto"
         translationEnabled = defaults.bool(forKey: "translationEnabled")
@@ -141,8 +148,13 @@ final class AppSettings {
     }
 
     /// The streams to ask for first, from 默认画质 / 默认音质.
-    func defaultSelection(for info: VideoInfo) -> HLSSelection {
+    func defaultSelection(for info: VideoInfo, isCellular: Bool) -> HLSSelection {
         var selection = HLSSelection()
+        if savesCellularData, isCellular {
+            selection.videoID = info.videoStreams.filter(\.isAvailable).min { ($0.bitRate ?? .max) < ($1.bitRate ?? .max) }?.id
+            selection.audioID = info.audioStreams.filter(\.isAvailable).min { ($0.bitRate ?? .max) < ($1.bitRate ?? .max) }?.id
+            return selection
+        }
         if defaultVideoQuality != "auto", let height = Int(defaultVideoQuality) {
             // The best available quality not above the preferred one.
             selection.videoID = info.videoStreams

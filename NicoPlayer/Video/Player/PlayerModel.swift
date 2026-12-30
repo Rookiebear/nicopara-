@@ -12,6 +12,8 @@ final class PlayerModel {
     var playbackRate: Float = 1 {
         didSet { if isPlaying && !isBoosted { player.rate = playbackRate } }
     }
+    /// 左右反転。映像だけに効き、コメントは反転しない。
+    var isMirrored = false
     /// Replay from the start when the video ends.
     var loops = false
     /// Called when the video plays to its end without looping (for 自动播放下一个).

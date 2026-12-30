@@ -247,6 +247,13 @@ enum Localization {
         "备注升序": ("Memo A–Z", "メモ昇順"),
         "备注降序": ("Memo Z–A", "メモ降順"),
 
+        // 再生まわり
+        "左右反转": ("Mirror", "左右反転"),
+        "小窗继续播放": ("Keep playing in a mini player", "動画ページを閉じても小さく再生"),
+        "移动网络下使用低画质": ("Save data on cellular", "モバイル通信では低画質にする"),
+        "打开视频页": ("Opens the video page", "動画ページを開きます"),
+        "关闭小窗": ("Close mini player", "小さいプレイヤーを閉じる"),
+
         // 听视频
         "听视频": ("Listen", "音声で聴く"), "播放视频": ("Watch video", "動画を再生"), "更换列表": ("Change list", "リストを変更"),
         "正在播放": ("Now Playing", "再生中"), "列表循环": ("Repeat list", "リストをリピート"), "单曲循环": ("Repeat one", "1曲リピート"),

@@ -17,6 +17,8 @@ struct NicoPlayerApp: App {
     @State private var listen = ListenStore()
     @State private var searchHistory = SearchHistoryStore()
     @State private var mylists = MylistStore()
+    @State private var mini = MiniPlayerStore()
+    @State private var network = NetworkStatus()
     /// マイページのタブに出す、自分のアイコン。
     @State private var avatar: UIImage?
     @Environment(\.scenePhase) private var scenePhase
@@ -61,8 +63,14 @@ struct NicoPlayerApp: App {
             }
             // 听视频: the page full screen; when closed while playing, a small bar above the tabs.
             .overlay(alignment: .bottom) {
-                ListenMiniBar().padding(.bottom, 74)
+                VStack(spacing: 8) {
+                    ListenMiniBar()
+                    MiniPlayer()
+                }
+                .padding(.bottom, 74)
             }
+            // 音声だけの再生を始めたら、小さいプレイヤーは止める。
+            .onChange(of: listen.isPlaying) { if listen.isPlaying { mini.close() } }
             .fullScreenCover(isPresented: $listen.isPresented) {
                 ListenView().tint(settings.accentColor)
             }
@@ -78,6 +86,8 @@ struct NicoPlayerApp: App {
             .environment(listen)
             .environment(searchHistory)
             .environment(mylists)
+            .environment(mini)
+            .environment(network)
             .tint(settings.accentColor)
             .environment(\.locale, Locale(identifier: settings.language.rawValue))
             // Rebuild every screen in the new language.

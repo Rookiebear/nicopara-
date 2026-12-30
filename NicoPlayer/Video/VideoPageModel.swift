@@ -46,6 +46,15 @@ final class VideoPageModel {
     private var loadedSession: String?
     private var hasLoaded = false
 
+    /// 「最後まで再生した」を見張るための値。別のモデルに替わったときと区別する。
+    struct EndMark: Equatable {
+        var model: ObjectIdentifier
+        var count: Int
+
+        func ended(since old: EndMark) -> Bool { model == old.model && count > old.count }
+    }
+    var endMark: EndMark { EndMark(model: ObjectIdentifier(self), count: endedCount) }
+
     init(id: VideoID) {
         self.id = id
     }
@@ -84,6 +93,15 @@ final class VideoPageModel {
         async let uploader: Void = loadUploader(client, info)
         async let series: Void = loadSeries(client, info)
         _ = await (comments, related, uploader, series)
+    }
+
+    /// 設定に従って読み込む。動画ページと小さいプレイヤーで共通。
+    func load(_ client: NicoClient, settings: AppSettings, network: NetworkStatus, autoplay: Bool) async {
+        boostRate = Float(settings.boostRate)
+        loops = settings.loopPlayback
+        await load(client, autoplay: autoplay,
+                   selection: { settings.defaultSelection(for: $0, isCellular: network.isCellular) },
+                   loadNG: settings.syncAccountNG)
     }
 
     func startPlayback(_ client: NicoClient) async {

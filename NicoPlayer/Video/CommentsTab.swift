@@ -169,6 +169,9 @@ struct SeriesView: View {
     let current: VideoID?
 
     @Environment(AccountStore.self) private var account
+    @Environment(Router.self) private var router
+    @Environment(\.currentTab) private var currentTab
+    @State private var isPreparing = false
     @State private var entries: [SeriesPage.Entry] = []
     @State private var lastPage: SeriesPage?
     @State private var isLoading = false
@@ -203,7 +206,29 @@ struct SeriesView: View {
         .listStyle(.plain)
         .navigationTitle(series.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button { Task { await playAll() } } label: {
+                if isPreparing { ProgressView() } else { Label("连续播放", systemImage: "play.square.stack") }
+            }
+            .disabled(entries.isEmpty || isPreparing)
+        }
         .task { if lastPage == nil { await load(page: 1) } }
+    }
+
+    /// 残りのページを読んでから、今の動画(なければ先頭)から順に再生する。
+    private func playAll() async {
+        isPreparing = true
+        defer { isPreparing = false }
+        for _ in 0..<20 where lastPage?.canLoadMore == true {
+            while isLoading { try? await Task.sleep(for: .milliseconds(100)) }
+            let count = entries.count
+            await loadNext()
+            if entries.count == count { break }
+        }
+        var ids: [VideoID] = []
+        for entry in entries where !ids.contains(entry.video.id) { ids.append(entry.video.id) }
+        guard let start = current.flatMap({ ids.contains($0) ? $0 : nil }) ?? ids.first else { return }
+        router.push(QueuedVideo(id: start, queue: PlaybackQueue(title: series.title, ids: ids)), in: currentTab)
     }
 
     private func loadNext() async {

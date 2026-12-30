@@ -30,6 +30,8 @@ struct AppSettingsView: View {
                 Toggle("播完自动播放下一个", isOn: $settings.autoplayNext)
                 Toggle("循环播放", isOn: $settings.loopPlayback)
                 Toggle("回到桌面自动画中画", isOn: $settings.autoPictureInPicture)
+                Toggle("小窗继续播放", isOn: $settings.miniPlayer)
+                Toggle("移动网络下使用低画质", isOn: $settings.savesCellularData)
                 Picker("长按倍速", selection: $settings.boostRate) {
                     Text(verbatim: "2x").tag(2.0)
                     Text(verbatim: "3x").tag(3.0)

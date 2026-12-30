@@ -5,6 +5,7 @@ import SwiftUI
 struct VideoInfoTab: View {
     let page: VideoPageModel
     let onShowComments: () -> Void
+    let onGoHome: () -> Void
 
     @Environment(AccountStore.self) private var account
     @Environment(AppSettings.self) private var settings
@@ -31,7 +32,7 @@ struct VideoInfoTab: View {
                     }
                     if !info.tags.isEmpty { tags(info.tags) }
                     uploaderRow(info)
-                    VideoActionBar(page: page, onShowComments: onShowComments)
+                    VideoActionBar(page: page, onShowComments: onShowComments, onGoHome: onGoHome)
                     if let error = page.actionError {
                         Text(verbatim: error).font(.footnote).foregroundStyle(.red)
                     }
@@ -266,12 +267,11 @@ struct VideoInfoTab: View {
 struct VideoActionBar: View {
     let page: VideoPageModel
     let onShowComments: () -> Void
+    let onGoHome: () -> Void
 
     @Environment(AccountStore.self) private var account
     @Environment(WatchLaterStore.self) private var watchLater
     @Environment(LocalLibrary.self) private var library
-    @Environment(Router.self) private var router
-    @Environment(\.currentTab) private var currentTab
     @State private var isTogglingWatchLater = false
     @State private var showingMylists = false
 
@@ -318,7 +318,7 @@ struct VideoActionBar: View {
                     label("square.and.arrow.up", "分享")
                 }
 
-                action("house", "回到首页") { router.goHome(from: currentTab) }
+                action("house", "回到首页", perform: onGoHome)
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showingMylists) { AddToMylistSheet(video: info.id) }

@@ -48,12 +48,13 @@ struct PlayerSurface: View {
         case seek(target: Double, delta: Double)
     }
 
-    private static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    private static let rates: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
 
     var body: some View {
         ZStack {
             Color.black
             PlayerLayerView(model: model, autoPictureInPicture: settings.autoPictureInPicture)
+                .scaleEffect(x: model.isMirrored ? -1 : 1)
             if settings.danmakuEnabled, !danmaku.isEmpty {
                 DanmakuOverlay(model: model, comments: danmaku, counts: danmakuCounts,
                                translations: danmakuTranslations, settings: settings.danmaku)
@@ -327,6 +328,7 @@ struct PlayerSurface: View {
                 Text("关闭").tag(false)
             }
             .pickerStyle(.menu)
+            Toggle("左右反转", isOn: Binding(get: { model.isMirrored }, set: { model.isMirrored = $0 }))
             Button("弹幕设置") { showingDanmakuSettings = true }
                 // Menu content appears / disappears with the open menu: keep the controls
                 // (and so the menu) on screen meanwhile.

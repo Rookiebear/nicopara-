@@ -14,6 +14,8 @@ struct VideoPage: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
     @Environment(ListenStore.self) private var listen
+    @Environment(MiniPlayerStore.self) private var mini
+    @Environment(NetworkStatus.self) private var network
     @State private var page: VideoPageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingComments = false
@@ -32,7 +34,7 @@ struct VideoPage: View {
             playerArea
             if let queue { queueBar(queue) }
             ZStack {
-                VideoInfoTab(page: page, onShowComments: { setComments(visible: true) })
+                VideoInfoTab(page: page, onShowComments: { setComments(visible: true) }, onGoHome: goHome)
                     .id(page.id)
                     .accessibilityHidden(showingComments)
                 if showingComments {
@@ -52,15 +54,12 @@ struct VideoPage: View {
         .navigationBarBackButtonHidden(true)
         .task(id: LoadKey(video: page.id, session: account.client.userSession)) {
             listen.pause()
-            page.boostRate = Float(settings.boostRate)
-            page.loops = settings.loopPlayback
-            await page.load(account.client, autoplay: settings.autoplay,
-                            selection: { settings.defaultSelection(for: $0) }, loadNG: settings.syncAccountNG)
+            if let playing = mini.handOver(to: page.id) { page = playing }
+            await page.load(account.client, settings: settings, network: network, autoplay: settings.autoplay)
         }
         .onChange(of: settings.loopPlayback) { page.loops = settings.loopPlayback }
         .onChange(of: settings.boostRate) { page.boostRate = Float(settings.boostRate) }
-        // 次の動画に替わると0に戻るので、増えたときだけ次へ進む。
-        .onChange(of: page.endedCount) { old, new in if new > old { playNext() } }
+        .onChange(of: page.endMark) { old, new in if new.ended(since: old) { playNext() } }
         // Translate the top / bottom danmaku up front: they are few, and their translation
         // must be ready when they appear (scrolling danmaku are not translated).
         .task(id: TranslationKey(loaded: page.commentsLoaded, enabled: settings.translationEnabled,
@@ -70,7 +69,7 @@ struct VideoPage: View {
                                      to: settings.translationTarget)
         }
         // Opening another video (or leaving) pauses this one; going fullscreen does not.
-        .onDisappear { if !isFullscreen { page.player?.pause() } }
+        .onDisappear { if !isFullscreen, mini.page !== page { page.player?.pause() } }
         .fullScreenCover(isPresented: $isFullscreen, onDismiss: { OrientationLock.set(.portrait) }) {
             if let player = page.player {
                 FullscreenPlayer(
@@ -96,7 +95,7 @@ struct VideoPage: View {
                     danmaku: overlay.comments, danmakuCounts: overlay.counts,
                     danmakuTranslations: overlayTranslations,
                     quality: qualityOptions,
-                    onBack: { dismiss() },
+                    onBack: close,
                     onPrevious: step(-1), onNext: step(1),
                     onToggleFullscreen: toggleFullscreen
                 )
@@ -109,7 +108,7 @@ struct VideoPage: View {
                         Button("重试") {
                             Task {
                                 if page.info == nil {
-                                    await page.load(account.client)
+                                    await page.load(account.client, settings: settings, network: network, autoplay: true)
                                 } else {
                                     await page.startPlayback(account.client)
                                 }
@@ -138,7 +137,7 @@ struct VideoPage: View {
                 }
                 VStack {
                     HStack {
-                        PlayerCloseButton { dismiss() }
+                        PlayerCloseButton(action: close)
                         Spacer()
                     }
                     .padding(.horizontal, 4)
@@ -154,6 +153,21 @@ struct VideoPage: View {
                     .background(.red.opacity(0.8), in: .rect(cornerRadius: 6)).padding(6)
             }
         }
+    }
+
+    /// 再生中なら、小さいプレイヤーに引き継いでから閉じる。
+    private func close() {
+        keepPlaying()
+        dismiss()
+    }
+
+    private func goHome() {
+        keepPlaying()
+        router.goHome(from: currentTab)
+    }
+
+    private func keepPlaying() {
+        if settings.miniPlayer, page.player?.isPlaying == true { mini.keep(page, queue: queue) }
     }
 
     private func toggleFullscreen() {
