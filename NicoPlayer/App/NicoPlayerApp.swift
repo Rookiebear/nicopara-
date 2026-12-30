@@ -50,6 +50,7 @@ struct NicoPlayerApp: App {
                     NavigationStack(path: $router.followPath) { FollowView().nicoDestinations() }
                         .environment(\.currentTab, .follow)
                 }
+                .badge(follow.unreadCount)
                 Tab(value: Router.Tab.me) {
                     NavigationStack(path: $router.mePath) { MyView().nicoDestinations() }
                         .environment(\.currentTab, .me)
@@ -92,11 +93,28 @@ struct NicoPlayerApp: App {
             .environment(\.locale, Locale(identifier: settings.language.rawValue))
             // Rebuild every screen in the new language.
             .id(settings.language)
-            .task { await account.refresh() }
+            .task {
+                await account.refresh()
+                await follow.checkNewIfStale(account.client)
+            }
             .task(id: account.account?.iconURL) { avatar = await TabAvatar.load(account.account?.iconURL) }
             // Back from the background (e.g. after changing the avatar on the website): reload
             // the account so 我的 shows the new nickname / avatar.
-            .onChange(of: scenePhase) { if scenePhase == .active { Task { await account.refresh() } } }
+            .onChange(of: scenePhase) {
+                switch scenePhase {
+                case .active:
+                    Task {
+                        await account.refresh()
+                        await follow.checkNewIfStale(account.client)
+                    }
+                case .background:
+                    if settings.followNotifications { FollowNotifier.schedule() }
+                default: break
+                }
+            }
+        }
+        .backgroundTask(.appRefresh(FollowNotifier.taskID)) { [follow, account, settings] in
+            await FollowNotifier.run(follow, account.client, enabled: settings.followNotifications)
         }
     }
 }

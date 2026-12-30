@@ -27,7 +27,7 @@ struct FollowView: View {
                 ForEach(days) { day in
                     Section {
                         ForEach(day.uploads) { upload in
-                            FollowUploadRow(upload: upload)
+                            FollowUploadRow(upload: upload, isUnread: store.isUnread(upload))
                                 .onAppear {
                                     if upload.id == store.uploads.items.last?.id {
                                         Task { await store.loadMoreUploads(account.client) }
@@ -43,10 +43,13 @@ struct FollowView: View {
         }
         .refreshable {
             await store.refreshUploads(account.client)
+            store.markSeen()
             await store.refreshFollowing(account.client)
         }
+        .onAppear { store.markSeen() }
         .task(id: account.client.userSession) {
             await store.loadUploadsIfNeeded(account.client)
+            store.markSeen()
             await store.loadFollowingIfNeeded(account.client)
         }
     }
@@ -188,6 +191,7 @@ private struct ListFooter<Item>: View {
 /// 新着の1件。左に投稿者のアイコン、右に名前と時刻、その下に動画のカード。
 private struct FollowUploadRow: View {
     let upload: FollowUpload
+    let isUnread: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -210,6 +214,14 @@ private struct FollowUploadRow: View {
                         Text(date, format: .relative(presentation: .named))
                             .font(.footnote)
                             .foregroundStyle(isFresh(date) ? Theme.fresh : Theme.secondaryText)
+                            .fixedSize()
+                    }
+                    if isUnread {
+                        Text("新")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .background(Theme.accentFill, in: .rect(cornerRadius: 4))
                             .fixedSize()
                     }
                 }

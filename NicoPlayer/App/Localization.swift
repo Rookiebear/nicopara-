@@ -254,6 +254,13 @@ enum Localization {
         "打开视频页": ("Opens the video page", "動画ページを開きます"),
         "关闭小窗": ("Close mini player", "小さいプレイヤーを閉じる"),
 
+        // フォロー新着の未読と通知
+        "有 %lld 个新视频": ("%lld new videos", "新しい動画が%lld件あります"),
+        "新": ("New", "新着"),
+        "通知关注的新视频（试验）": ("Notify about new uploads (experimental)", "フォロー新着を通知（試験中）"),
+        "没有通知权限。请在 iPhone 的“设置”里允许通知。": ("Notifications are off. Allow them in the iPhone Settings app.", "通知が許可されていません。iPhoneの「設定」で許可してください。"),
+        "由 iOS 决定什么时候检查，可能晚几小时，也可能完全不通知。请以打开应用时的未读数为准。": ("iOS decides when to check, so notifications can be hours late or never arrive. The unread count when you open the app is the reliable one.", "いつ確認するかはiOSが決めるため、数時間遅れたり、届かなかったりします。確実なのは、アプリを開いたときの未読の数です。"),
+
         // 听视频
         "听视频": ("Listen", "音声で聴く"), "播放视频": ("Watch video", "動画を再生"), "更换列表": ("Change list", "リストを変更"),
         "正在播放": ("Now Playing", "再生中"), "列表循环": ("Repeat list", "リストをリピート"), "单曲循环": ("Repeat one", "1曲リピート"),

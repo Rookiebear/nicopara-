@@ -1,3 +1,4 @@
+import Foundation
 import NicoKit
 import Observation
 
@@ -18,6 +19,67 @@ final class FollowStore {
     private(set) var uploads = Paged<FollowUpload>()
     private(set) var following = Paged<NicoUser>()
     private var session: String?
+
+    /// この日時より新しい投稿を未読とする。フォロー新着を開くと進む。
+    private(set) var lastSeen = UserDefaults.standard.object(forKey: "followLastSeen") as? Date {
+        didSet { UserDefaults.standard.set(lastSeen, forKey: "followLastSeen") }
+    }
+    /// 今フォロー新着に「新着」の印を付ける境目。開いた直後に印が消えないよう、別に持つ。
+    private(set) var markedSince: Date?
+    private var lastCheck: Date?
+
+    var unreadCount: Int {
+        guard let lastSeen else { return 0 }
+        return uploads.items.count { ($0.postedAt ?? .distantPast) > lastSeen }
+    }
+
+    func isUnread(_ upload: FollowUpload) -> Bool {
+        guard let markedSince, let date = upload.postedAt else { return false }
+        return date > markedSince
+    }
+
+    /// 今ある投稿をすべて見たことにする。
+    func markSeen() {
+        guard let newest = uploads.items.compactMap(\.postedAt).max() else { return }
+        if let lastSeen, newest <= lastSeen { return }
+        markedSince = lastSeen
+        lastSeen = newest
+    }
+
+    /// 新しい投稿だけを一覧の上に足す。読んでいる位置を動かさないよう、一覧は作り直さない。
+    /// 失敗しても画面には出さない(一覧を開いたときに出る)。
+    func checkNew(_ client: NicoClient) async {
+        resetIfLoginChanged(client)
+        guard client.isLoggedIn, !uploads.isLoading else { return }
+        lastCheck = .now
+        if uploads.loaded {
+            let session = session
+            guard let page = try? await client.followFeed(), session == self.session else { return }
+            let known = Set(uploads.items.map(\.id))
+            uploads.items.insert(contentsOf: page.uploads.filter { !known.contains($0.id) }, at: 0)
+        } else {
+            await refreshUploads(client)
+        }
+        // 初めて使うときは、過去の投稿を未読にしない。
+        if lastSeen == nil { markSeen() }
+    }
+
+    /// アプリを開いたとき。続けて開き直しても、5分に1回までにする。
+    func checkNewIfStale(_ client: NicoClient) async {
+        resetIfLoginChanged(client)
+        if let lastCheck, Date.now.timeIntervalSince(lastCheck) < 5 * 60 { return }
+        await checkNew(client)
+    }
+
+    /// まだ見ておらず、通知もしていない投稿。呼ぶと通知済みになる。
+    func takeUnnotified() -> [FollowUpload] {
+        guard let lastSeen else { return [] }
+        let key = "followLastNotified"
+        let since = max(lastSeen, UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast)
+        let found = uploads.items.filter { ($0.postedAt ?? .distantPast) > since }
+        if let newest = found.compactMap(\.postedAt).max() { UserDefaults.standard.set(newest, forKey: key) }
+        return found
+    }
 
     // MARK: 更新列表
 
@@ -68,6 +130,8 @@ final class FollowStore {
         session = client.userSession
         uploads = Paged()
         following = Paged()
+        lastCheck = nil
+        markedSince = nil
     }
 
     private func load<Item: Identifiable>(

@@ -6,6 +6,7 @@ struct AppSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
     @State private var cleared = false
+    @State private var notificationsDenied = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -47,6 +48,20 @@ struct AppSettingsView: View {
                 }
             }
 
+            Section {
+                Toggle("通知关注的新视频（试验）", isOn: Binding(
+                    get: { settings.followNotifications }, set: { setNotifications($0) }
+                ))
+            } header: {
+                Text("关注动态")
+            } footer: {
+                if notificationsDenied {
+                    Text("没有通知权限。请在 iPhone 的“设置”里允许通知。")
+                } else {
+                    Text("由 iOS 决定什么时候检查，可能晚几小时，也可能完全不通知。请以打开应用时的未读数为准。")
+                }
+            }
+
             Section("翻译") {
                 Toggle("沉浸式翻译", isOn: $settings.translationEnabled)
                 Picker("翻译成", selection: $settings.translationTarget) {
@@ -66,6 +81,20 @@ struct AppSettingsView: View {
         }
         .navigationTitle("应用设置")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// オンにするときに、通知の許可を求める。断られたらオフのままにする。
+    private func setNotifications(_ enabled: Bool) {
+        guard enabled else {
+            settings.followNotifications = false
+            FollowNotifier.cancel()
+            return
+        }
+        Task {
+            let allowed = await FollowNotifier.requestPermission()
+            notificationsDenied = !allowed
+            settings.followNotifications = allowed
+        }
     }
 
     private static var version: String {

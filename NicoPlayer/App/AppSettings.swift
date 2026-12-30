@@ -42,6 +42,8 @@ final class AppSettings {
     var defaultVideoQuality: String { didSet { save(defaultVideoQuality, "defaultVideoQuality") } }
     /// モバイル通信のときだけ、いちばん低い画質で始める。
     var savesCellularData: Bool { didSet { save(savesCellularData, "savesCellularData") } }
+    /// フォロー新着を端末内の通知で知らせる。
+    var followNotifications: Bool { didSet { save(followNotifications, "followNotifications") } }
     /// 動画ページを閉じても、小さいプレイヤーで再生を続ける。
     var miniPlayer: Bool { didSet { save(miniPlayer, "miniPlayer") } }
     /// "auto", "high" or "low".
@@ -81,7 +83,7 @@ final class AppSettings {
             "hideFixed": false, "hideScrolling": false, "hideEasy": false, "hideOwner": false,
             "mergeDuplicates": false, "countDuplicates": true, "ngLevel": "medium", "syncAccountNG": true,
             "autoplay": true, "boostRate": 2.0, "loopPlayback": false, "autoplayNext": false, "autoPictureInPicture": true,
-            "savesCellularData": false, "miniPlayer": true,
+            "savesCellularData": false, "miniPlayer": true, "followNotifications": false,
             "defaultVideoQuality": "auto", "defaultAudioQuality": "auto",
             "translationEnabled": false, "translationTarget": "ja",
             "accentHex": Self.defaultAccentHex, "language": "ja",
@@ -108,6 +110,7 @@ final class AppSettings {
         autoplayNext = defaults.bool(forKey: "autoplayNext")
         autoPictureInPicture = defaults.bool(forKey: "autoPictureInPicture")
         savesCellularData = defaults.bool(forKey: "savesCellularData")
+        followNotifications = defaults.bool(forKey: "followNotifications")
         miniPlayer = defaults.bool(forKey: "miniPlayer")
         defaultVideoQuality = defaults.string(forKey: "defaultVideoQuality") ?? "auto"
         defaultAudioQuality = defaults.string(forKey: "defaultAudioQuality") ?? "auto"
