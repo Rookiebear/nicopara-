@@ -17,39 +17,39 @@ extension NicoError: LocalizedError {
         switch self {
         case .api(let errorCode, let reasonCode):
             if let reasonCode, let message = Self.reasonMessages[reasonCode] { return message }
-            return Self.errorMessages[errorCode] ?? "Niconico 返回错误：\(errorCode)"
+            return Self.errorMessages[errorCode] ?? "ニコニコからエラーが返りました：\(errorCode)"
         case .http(let status):
-            return status >= 500 ? "Niconico 服务器暂时不可用（\(status)）" : "请求失败（HTTP \(status)）"
+            return status >= 500 ? "ニコニコのサーバーが一時的に利用できません（\(status)）" : "通信に失敗しました（HTTP \(status)）"
         case .decoding(let detail):
-            return "无法解析 Niconico 的返回数据，接口可能变了：\(detail)"
+            return "ニコニコからのデータを読み取れません。仕様が変わった可能性があります：\(detail)"
         case .network(let detail):
-            return "网络错误：\(detail)"
+            return "通信エラー：\(detail)"
         case .notPlayable:
-            return "这个视频没有可以播放的画质（可能需要会员、付费或登录）"
+            return "この動画には再生できる画質がありません（会員登録、購入、ログインが必要な場合があります）"
         }
     }
 
     // Reason and error codes follow yt-dlp's niconico extractor.
     private static let reasonMessages: [String: String] = [
-        "ADMINISTRATOR_DELETE_VIDEO": "视频已被管理员删除",
-        "RIGHT_HOLDER_DELETE_VIDEO": "视频应版权方要求已删除",
-        "DELETED_CHANNEL_VIDEO": "频道已关闭，视频不可用",
-        "DELETED_COMMUNITY_VIDEO": "社区已删除，视频不可用",
-        "CHANNEL_MEMBER_ONLY": "仅频道会员可看",
-        "HARMFUL_VIDEO": "敏感内容，需要登录",
-        "HIDDEN_VIDEO": "视频已设为私密",
-        "NOT_ALLOWED": "没有观看权限",
-        "PPV_VIDEO": "付费视频",
-        "PREMIUM_ONLY": "仅高级会员可看",
-        "DOMESTIC_VIDEO": "仅限日本国内观看",
-        "HIGH_RISK_COUNTRY_VIDEO": "所在地区无法观看",
+        "ADMINISTRATOR_DELETE_VIDEO": "動画は運営により削除されました",
+        "RIGHT_HOLDER_DELETE_VIDEO": "動画は権利者の申し立てにより削除されました",
+        "DELETED_CHANNEL_VIDEO": "チャンネルが閉鎖されたため、視聴できません",
+        "DELETED_COMMUNITY_VIDEO": "コミュニティが削除されたため、視聴できません",
+        "CHANNEL_MEMBER_ONLY": "チャンネル会員限定の動画です",
+        "HARMFUL_VIDEO": "センシティブな内容のため、ログインが必要です",
+        "HIDDEN_VIDEO": "動画は非公開に設定されています",
+        "NOT_ALLOWED": "この動画を視聴する権限がありません",
+        "PPV_VIDEO": "有料動画です",
+        "PREMIUM_ONLY": "プレミアム会員限定の動画です",
+        "DOMESTIC_VIDEO": "日本国内でのみ視聴できます",
+        "HIGH_RISK_COUNTRY_VIDEO": "お住まいの地域では視聴できません",
     ]
 
     private static let errorMessages: [String: String] = [
-        "FORBIDDEN": "页面不可用，请检查链接",
-        "INVALID_PARAMETER": "视频不存在或已被删除",
-        "NOT_FOUND": "视频不存在或已被删除",
-        "MAINTENANCE": "Niconico 正在维护",
-        "UNAUTHORIZED": "登录已失效，需要重新登录",
+        "FORBIDDEN": "ページを表示できません。リンクを確認してください",
+        "INVALID_PARAMETER": "動画が存在しないか、削除されています",
+        "NOT_FOUND": "動画が存在しないか、削除されています",
+        "MAINTENANCE": "ニコニコはメンテナンス中です",
+        "UNAUTHORIZED": "ログインの有効期限が切れました。もう一度ログインしてください",
     ]
 }

@@ -5,11 +5,11 @@
 	<key>CFBundleDisplayName</key>
 	<string>nicopara</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.6.5</string>
+	<string>0.7.0</string>
 	<key>CFBundleVersion</key>
-	<string>21</string>
+	<string>22</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh-Hans</string>
+	<string>ja</string>
 	<!-- All three must be declared for the fullscreen player to rotate; AppDelegate then
 	     narrows it to portrait, or landscape while fullscreen. -->
 	<!-- Picture in picture (and, later, listening in the background) needs background audio. -->

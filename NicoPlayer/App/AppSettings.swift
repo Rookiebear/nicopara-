@@ -57,12 +57,12 @@ final class AppSettings {
 
     /// Read before the settings object exists (to install the language at launch).
     static var storedLanguage: AppLanguage {
-        AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .chinese
+        AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .japanese
     }
 
     /// Languages offered for translation (Google codes).
     static let targets: [(code: String, name: String)] = [
-        ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"), ("en", "English"), ("ko", "한국어"),
+        ("ja", "日本語"), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"), ("en", "English"), ("ko", "한국어"),
     ]
 
     static let accentPresets: [String] = ["#0A84FF", "#FB7299", "#FF9500", "#34C759", "#AF52DE", "#FF3B30", "#5AC8FA", "#8E8E93"]
@@ -75,8 +75,8 @@ final class AppSettings {
             "mergeDuplicates": false, "countDuplicates": true, "ngLevel": "medium", "syncAccountNG": true,
             "autoplay": true, "boostRate": 2.0, "loopPlayback": false, "autoplayNext": false, "autoPictureInPicture": true,
             "defaultVideoQuality": "auto", "defaultAudioQuality": "auto",
-            "translationEnabled": true, "translationTarget": "zh-CN",
-            "accentHex": "#0A84FF", "language": "zh-Hans",
+            "translationEnabled": false, "translationTarget": "ja",
+            "accentHex": "#0A84FF", "language": "ja",
         ])
         danmakuEnabled = defaults.bool(forKey: "danmakuEnabled")
         danmakuOpacity = defaults.double(forKey: "danmakuOpacity")
@@ -101,9 +101,9 @@ final class AppSettings {
         defaultVideoQuality = defaults.string(forKey: "defaultVideoQuality") ?? "auto"
         defaultAudioQuality = defaults.string(forKey: "defaultAudioQuality") ?? "auto"
         translationEnabled = defaults.bool(forKey: "translationEnabled")
-        translationTarget = defaults.string(forKey: "translationTarget") ?? "zh-CN"
+        translationTarget = defaults.string(forKey: "translationTarget") ?? "ja"
         accentHex = defaults.string(forKey: "accentHex") ?? "#0A84FF"
-        language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .chinese
+        language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .japanese
     }
 
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }

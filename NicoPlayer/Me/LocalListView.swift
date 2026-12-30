@@ -88,7 +88,7 @@ struct LocalListView: View {
         .fileExporter(
             isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
             document: exporting, contentType: .json,
-            defaultFilename: "nicopara-本地列表-\(Date().formatted(.iso8601.year().month().day()))"
+            defaultFilename: "nicopara-ローカルリスト-\(Date().formatted(.iso8601.year().month().day()))"
         ) { result in
             if case .failure(let error) = result { message = String(localized: "导出失败：\(error.localizedDescription)") }
         }

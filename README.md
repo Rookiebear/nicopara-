@@ -1,5 +1,11 @@
 # nicopara
 
+> **改造版について / Modified version**
+> [Ferrosophy/nicopara-](https://github.com/Ferrosophy/nicopara-) をフォークし、2026年12月30日から個人利用のために改造しています。
+> 主な変更：日本語を初期設定にする、画面の配置を変える、アイコンを追加する。ライセンスは元と同じ GPL-3.0 です。
+> ニコニコ動画の公式アプリではありません。
+> This is a modified fork (changes since 2026-12-30), for personal use, under the same GPL-3.0 license.
+
 An unofficial niconico (ニコニコ動画) player for iOS, written in SwiftUI.
 
 > **Unofficial.** This project is not affiliated with, endorsed by, or connected to

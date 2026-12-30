@@ -10,7 +10,7 @@ import ObjectiveC
 /// placeholders SwiftUI generates (`%@` for text, `%lld` for whole numbers).
 /// Niconico's own content (titles, tags, uploader names) is never translated.
 enum Localization {
-    nonisolated(unsafe) static var language: AppLanguage = .chinese
+    nonisolated(unsafe) static var language: AppLanguage = .japanese
 
     static func install(_ language: AppLanguage) {
         self.language = language

@@ -101,7 +101,7 @@ extension HistoryPage {
             throw NicoError.decoding("\(detail) — \(String(decoding: data.prefix(300), as: UTF8.self))")
         }
         if payload.items.elements.isEmpty && !payload.rawItems.isEmpty {
-            throw NicoError.decoding("历史记录格式不认识：\(String(decoding: data.prefix(300), as: UTF8.self))")
+            throw NicoError.decoding("視聴履歴の形式を読み取れません：\(String(decoding: data.prefix(300), as: UTF8.self))")
         }
         let next = payload.nextCursor ?? payload.cursor
         return HistoryPage(

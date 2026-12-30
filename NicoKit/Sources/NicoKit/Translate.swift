@@ -56,7 +56,7 @@ public struct GoogleTranslator: Sendable {
         }
         let results = try Self.parse(data)
         guard results.count == texts.count else {
-            throw NicoError.decoding("翻译结果数量不对（\(results.count)/\(texts.count)）")
+            throw NicoError.decoding("翻訳結果の数が合いません（\(results.count)/\(texts.count)）")
         }
         return results
     }
@@ -67,20 +67,20 @@ public struct GoogleTranslator: Sendable {
         do {
             items = try JSONDecoder().decode([JSONValue].self, from: data)
         } catch {
-            throw NicoError.decoding("翻译返回的不是预期格式：\(String(decoding: data.prefix(120), as: UTF8.self))")
+            throw NicoError.decoding("翻訳の返答が想定外の形式です：\(String(decoding: data.prefix(120), as: UTF8.self))")
         }
         return try items.map { item in
             switch item {
             case .string(let text):
                 return Translation(text: text, sourceLanguage: nil)
             case .array(let parts):
-                guard case .string(let text) = parts.first else { throw NicoError.decoding("翻译结果缺少译文") }
+                guard case .string(let text) = parts.first else { throw NicoError.decoding("翻訳結果に訳文がありません") }
                 if parts.count > 1, case .string(let language) = parts[1] {
                     return Translation(text: text, sourceLanguage: language)
                 }
                 return Translation(text: text, sourceLanguage: nil)
             default:
-                throw NicoError.decoding("翻译结果格式不认识")
+                throw NicoError.decoding("翻訳結果の形式を読み取れません")
             }
         }
     }
