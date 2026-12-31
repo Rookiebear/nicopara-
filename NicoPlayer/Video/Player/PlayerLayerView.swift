@@ -36,16 +36,18 @@ struct PlayerLayerView: UIViewRepresentable {
 
 /// Touch handling on top of the video, with UIKit recognizers so the gestures don't fight:
 /// single tap (shows / hides controls, waits for a double tap to fail), double tap
-/// (play / pause), long press (speed-up while held), and pan: horizontal seeks, vertical
+/// (左半分で戻る、右半分で進む), long press (speed-up while held), and pan: 横は再生速度, vertical
 /// adjusts brightness (left half) / volume (right half). With `onPull` set, dragging down
 /// pulls the picture itself instead (動画を小さくする操作).
 struct GestureSurface: UIViewRepresentable {
-    enum PanKind { case seek, brightness, volume }
+    enum PanKind { case rate, brightness, volume }
 
     struct PanUpdate {
         var kind: PanKind
-        /// Travel since the pan began, as a fraction of the view's width (seek, right is +)
-        /// or height (brightness / volume, up is +). nil when the pan ended.
+        /// なぞり始めの1回だけtrue。
+        var began = false
+        /// Travel since the pan began: 再生速度は左向きを+にした距離(pt), brightness / volume は
+        /// a fraction of the view's height (up is +). nil when the pan ended.
         var progress: Double?
     }
 
@@ -59,7 +61,7 @@ struct GestureSurface: UIViewRepresentable {
     }
 
     var onSingleTap: () -> Void
-    var onDoubleTap: () -> Void
+    var onDoubleTap: (_ isRightHalf: Bool) -> Void
     var onLongPress: (_ began: Bool) -> Void
     var onPan: (PanUpdate) -> Void
     /// 下へ引っ張る操作。縦向きの動画ページだけで使う。
@@ -72,7 +74,7 @@ struct GestureSurface: UIViewRepresentable {
         view.backgroundColor = .clear
         let coordinator = context.coordinator
 
-        let doubleTap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.doubleTapped))
+        let doubleTap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.doubleTapped(_:)))
         doubleTap.numberOfTapsRequired = 2
         let singleTap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.singleTapped))
         singleTap.require(toFail: doubleTap)
@@ -94,11 +96,14 @@ struct GestureSurface: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var surface: GestureSurface?
-        private var kind: PanKind = .seek
+        private var kind: PanKind = .rate
         private var isPulling = false
 
         @objc func singleTapped() { surface?.onSingleTap() }
-        @objc func doubleTapped() { surface?.onDoubleTap() }
+        @objc func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+            guard let view = recognizer.view else { return }
+            surface?.onDoubleTap(recognizer.location(in: view).x >= view.bounds.midX)
+        }
 
         @objc func longPressed(_ recognizer: UILongPressGestureRecognizer) {
             switch recognizer.state {
@@ -123,14 +128,14 @@ struct GestureSurface: UIViewRepresentable {
             case .began:
                 let velocity = recognizer.velocity(in: view)
                 if abs(velocity.x) >= abs(velocity.y) {
-                    kind = .seek
+                    kind = .rate
                 } else {
                     kind = recognizer.location(in: view).x < view.bounds.midX ? .brightness : .volume
                 }
-                surface?.onPan(PanUpdate(kind: kind, progress: 0))
+                surface?.onPan(PanUpdate(kind: kind, began: true, progress: 0))
             case .changed:
-                let progress = kind == .seek
-                    ? translation.x / view.bounds.width
+                let progress = kind == .rate
+                    ? -translation.x
                     : -translation.y / view.bounds.height
                 surface?.onPan(PanUpdate(kind: kind, progress: progress))
             default:

@@ -1,5 +1,6 @@
 import NicoKit
 import SwiftUI
+import UIKit
 
 /// Quality choices for the ⚙ menu. `nil` selection = 自动 (the player picks by network).
 struct PlayerQualityOptions {
@@ -14,10 +15,10 @@ struct PlayerQualityOptions {
 /// switching doesn't rebuild the picture).
 ///
 /// - single tap: show / hide the controls (they hide by themselves after 3 s of playback)
-/// - double tap: play / pause
+/// - double tap: 左半分で10秒戻る、右半分で10秒進む
 /// - long press: 2x (or 3x, 应用设置) while held, with a "2x 倍速中" pill
 /// - drag down (縦向きだけ): 小窓にする
-/// - drag left / right: seek; fullscreen also drag up / down: brightness (left) / volume (right)
+/// - drag left / right: 左へなぞると速く、右へなぞると遅くなる; fullscreen also drag up / down: brightness (left) / volume (right)
 struct PlayerSurface: View {
     let model: PlayerModel
     let title: String
@@ -42,13 +43,17 @@ struct PlayerSurface: View {
     @State private var menuOpen = false
     @State private var adjusting: Adjustment?
     @State private var adjustStart: Double = 0
+    @State private var adjustmentTask: Task<Void, Never>?
+    /// ダブルタップで送った秒数(戻るときは負)。続けて送ると足していく。
+    @State private var skipped: Double?
+    @State private var skippedTask: Task<Void, Never>?
     @State private var hideTask: Task<Void, Never>?
     @State private var showingDanmakuSettings = false
 
     private enum Adjustment: Equatable {
         case brightness(Double)
         case volume(Double)
-        case seek(target: Double, delta: Double)
+        case rate(Float)
     }
 
     private static let rates: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -65,10 +70,7 @@ struct PlayerSurface: View {
 
             GestureSurface(
                 onSingleTap: { setControls(visible: !controlsVisible) },
-                onDoubleTap: {
-                    model.togglePlay()
-                    setControls(visible: true)
-                },
+                onDoubleTap: { isRightHalf in skip(isRightHalf ? 10 : -10) },
                 onLongPress: { began in began ? model.beginBoost() : model.endBoost() },
                 onPan: pan,
                 onPull: onPull == nil ? nil : pull
@@ -96,6 +98,10 @@ struct PlayerSurface: View {
                 Spacer()
             }
             .allowsHitTesting(false)
+
+            if let skipped {
+                skipHUD(skipped).allowsHitTesting(false).transition(.opacity)
+            }
 
             if let adjusting {
                 adjustmentHUD(adjusting).allowsHitTesting(false)
@@ -363,12 +369,8 @@ struct PlayerSurface: View {
     private func adjustmentHUD(_ adjustment: Adjustment) -> some View {
         Group {
             switch adjustment {
-            case .seek(let target, let delta):
-                VStack(spacing: 4) {
-                    Text("\(PlayerModel.format(target)) / \(PlayerModel.format(model.duration))")
-                        .font(.title3.monospacedDigit().weight(.semibold))
-                    Text("\(delta >= 0 ? "+" : "-")\(Int(abs(delta).rounded())) 秒").font(.footnote.monospacedDigit())
-                }
+            case .rate(let rate):
+                Text(verbatim: Self.rateText(rate)).font(.title2.monospacedDigit().weight(.semibold))
             case .brightness(let value), .volume(let value):
                 let isBrightness = if case .brightness = adjustment { true } else { false }
                 VStack(spacing: 8) {
@@ -384,7 +386,38 @@ struct PlayerSurface: View {
         .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
     }
 
+    /// 送った側の半分の中央に、秒数を出す。
+    private func skipHUD(_ seconds: Double) -> some View {
+        HStack(spacing: 0) {
+            if seconds > 0 { Color.clear }
+            VStack(spacing: 4) {
+                Image(systemName: seconds > 0 ? "forward.fill" : "backward.fill").font(.title2)
+                Text("\(seconds > 0 ? "+" : "-")\(Int(abs(seconds).rounded())) 秒")
+                    .font(.footnote.monospacedDigit().weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+            .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if seconds < 0 { Color.clear }
+        }
+    }
+
     // MARK: Behaviour
+
+    private func skip(_ seconds: Double) {
+        model.seek(to: model.currentTime + seconds)
+        // 同じ向きに続けたときは合計を、向きを変えたときは新しい秒数を出す。
+        let previous = skipped ?? 0
+        skipped = previous * seconds > 0 ? previous + seconds : seconds
+        skippedTask?.cancel()
+        skippedTask = Task {
+            try? await Task.sleep(for: .seconds(0.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { skipped = nil }
+        }
+        scheduleHide()
+    }
 
     private func setControls(visible: Bool) {
         menuOpen = false
@@ -413,29 +446,36 @@ struct PlayerSurface: View {
 
     private func pan(_ update: GestureSurface.PanUpdate) {
         guard let progress = update.progress else {
-            if case .seek(let target, _) = adjusting { model.seek(to: target) }
-            Task {
+            adjustmentTask?.cancel()
+            adjustmentTask = Task {
                 try? await Task.sleep(for: .seconds(0.5))
+                guard !Task.isCancelled else { return }
                 adjusting = nil
             }
             return
         }
+        adjustmentTask?.cancel()
         switch update.kind {
-        case .seek:
-            // A full-width drag moves up to 2 minutes (less for short videos).
-            if progress == 0 { adjustStart = model.currentTime }
-            let span = min(model.duration, 120)
-            let target = min(max(adjustStart + progress * span, 0), model.duration)
-            adjusting = .seek(target: target, delta: target - adjustStart)
+        case .rate:
+            // 40pt動かすごとに、倍速メニューの1段ぶん変える。指を離しても、その速さのまま。
+            if update.began { adjustStart = Double(model.playbackRate) }
+            let start = Self.rates.firstIndex { $0 >= Float(adjustStart) } ?? Self.rates.count - 1
+            let index = min(max(start + Int(progress / 40), 0), Self.rates.count - 1)
+            let rate = Self.rates[index]
+            if model.playbackRate != rate {
+                model.playbackRate = rate
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+            adjusting = .rate(rate)
         case .brightness:
             guard isFullscreen else { return }
-            if progress == 0 { adjustStart = ScreenBrightness.value }
+            if update.began { adjustStart = ScreenBrightness.value }
             let value = min(max(adjustStart + progress * 1.2, 0), 1)
             ScreenBrightness.value = value
             adjusting = .brightness(value)
         case .volume:
             guard isFullscreen else { return }
-            if progress == 0 { adjustStart = SystemVolume.shared.value }
+            if update.began { adjustStart = SystemVolume.shared.value }
             let value = min(max(adjustStart + progress * 1.2, 0), 1)
             if !SystemVolume.shared.set(value) {
                 // Fallback: the app's own volume, if the system slider is unavailable.
@@ -494,7 +534,7 @@ private struct PlayerTime: View {
 }
 
 /// 映像の下端に、画面の幅いっぱいに置くシークバー。
-/// 線は細いが、上に透明な余白を足して触りやすくする。映像の上を横になぞっても同じ操作ができる。
+/// 線は細いが、上に透明な余白を足して触りやすくする。
 private struct PlayerSeekBar: View {
     let model: PlayerModel
     let onScrubStart: () -> Void
