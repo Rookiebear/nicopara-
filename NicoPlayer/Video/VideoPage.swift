@@ -23,6 +23,8 @@ struct VideoPage: View {
     @State private var showingDetails = false
     @State private var isFullscreen = false
     @State private var pull = PullToMinimize()
+    /// このページが、タブの中で何枚目か。
+    @State private var level: Int?
 
     private let queue: PlaybackQueue?
 
@@ -40,7 +42,9 @@ struct VideoPage: View {
             lowerArea.modifier(PulledContent(pull: pull))
         }
         .background(Theme.background)
-        .onAppear { router.noteVideo(in: currentTab) }
+        // 途中まで戻る操作でも呼ばれるので、数えるのは最初の1回だけ。
+        .onAppear { if level == nil { level = router.noteVideo(in: currentTab) } }
+        .onChange(of: isCovered) { if isCovered { keepWatching() } }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         // Only our own close button: never the system back button (search used to leave it showing).
@@ -52,7 +56,7 @@ struct VideoPage: View {
         }
         .onChange(of: settings.loopPlayback) { page.loops = settings.loopPlayback }
         .onChange(of: settings.boostRate) { page.boostRate = Float(settings.boostRate) }
-        .onChange(of: page.endMark) { old, new in if new.ended(since: old) { playNext() } }
+        .onChange(of: page.endMark) { old, new in if new.ended(since: old), !isCovered { playNext() } }
         // Translate the top / bottom danmaku up front: they are few, and their translation
         // must be ready when they appear (scrolling danmaku are not translated).
         .task(id: TranslationKey(loaded: page.commentsLoaded, enabled: settings.translationEnabled,
@@ -61,8 +65,11 @@ struct VideoPage: View {
             await translator.request(page.comments.filter { $0.position != .scroll }.map(\.body),
                                      to: settings.translationTarget)
         }
-        // Opening another video (or leaving) pauses this one; going fullscreen does not.
-        .onDisappear { if !isFullscreen, mini.page !== page { page.player?.pause() } }
+        // 別の動画を開いたときと、ページを閉じたときは止める。全画面と小窓では続ける。
+        .onDisappear {
+            guard !isFullscreen, mini.page !== page else { return }
+            if continuesInMini { mini.keep(page, queue: queue, from: nil) } else { page.player?.pause() }
+        }
         .fullScreenCover(isPresented: $isFullscreen, onDismiss: { OrientationLock.set(.portrait) }) {
             if let player = page.player {
                 FullscreenPlayer(
@@ -110,7 +117,11 @@ struct VideoPage: View {
 
     private var playerArea: some View {
         ZStack {
-            if let player = page.player {
+            if isCovered, mini.page === page {
+                // 映像は小窓に出ている。
+                Color.black
+                CoverImage(url: page.info?.thumbnailURL)
+            } else if let player = page.player {
                 PlayerSurface(
                     model: player, title: page.info?.title ?? "", isFullscreen: false,
                     danmaku: overlay.comments, danmakuCounts: overlay.counts,
@@ -199,6 +210,26 @@ struct VideoPage: View {
     }
 
     private var keepsPlaying: Bool { settings.miniPlayer && page.player?.isPlaying == true }
+
+    /// このページの上に、別の画面が重なっているか。
+    private var isCovered: Bool {
+        guard let level else { return false }
+        return router.depth(in: currentTab) > level
+    }
+
+    /// 重なった画面が動画でなければ、再生を小窓で続ける。
+    private var continuesInMini: Bool { isCovered && keepsPlaying && !router.isVideoOnTop(in: currentTab) }
+
+    /// タグや投稿者などを押して別の画面へ移ったとき、小窓にして再生を続ける。
+    private func keepWatching() {
+        let frame = pull.pictureFrame
+        Task {
+            // 開いたのが動画ページかどうかは、その画面が出てから分かる。
+            try? await Task.sleep(for: .milliseconds(50))
+            guard continuesInMini, !isFullscreen, mini.page !== page else { return }
+            mini.keep(page, queue: queue, from: frame)
+        }
+    }
 
     /// 映像を小窓にして、動画を開く前の画面に戻る。
     private func minimize() {

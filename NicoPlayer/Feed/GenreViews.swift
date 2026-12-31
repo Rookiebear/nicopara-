@@ -143,7 +143,7 @@ struct GenreRankingPage: View {
             }
         }
         .background(Theme.background)
-        .navigationTitle(Text(verbatim: "\(label)ランキング"))
+        .navigationTitle(Text(verbatim: "\(genre?.label ?? label)ランキング"))
         .navigationBarTitleDisplayMode(.inline)
         .task { if genre == nil { await load() } }
     }
@@ -151,7 +151,7 @@ struct GenreRankingPage: View {
     private func load() async {
         do {
             let genres = try await account.client.rankingGenres().filter { account.isLoggedIn || !$0.isImmoral }
-            genre = genres.first { $0.key == key } ?? genres.first { $0.label == label }
+            genre = RankingGenre.find(key: key, label: label, in: genres)
             error = genre == nil ? "「\(label)」のランキングはありません。" : nil
         } catch {
             self.error = error.localizedDescription

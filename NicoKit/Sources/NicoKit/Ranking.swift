@@ -90,6 +90,21 @@ extension RankingPage {
     }
 }
 
+extension RankingGenre {
+    /// 動画のジャンル名と、それに当たるランキングの名前。名前が違うものだけ。
+    /// 各ランキングの上位12本の動画のジャンルで確かめた(2026-12-31)。
+    private static let rankingLabels = [
+        "音楽・サウンド": "音楽", "エンターテイメント": "エンタメ", "ダンス": "踊ってみた",
+    ]
+
+    /// キーで探し、なければ動画のジャンル名で探す。
+    public static func find(key: String?, label: String, in genres: [RankingGenre]) -> RankingGenre? {
+        genres.first { $0.key == key }
+            ?? genres.first { $0.label == label }
+            ?? genres.first { $0.label == rankingLabels[label] }
+    }
+}
+
 extension NicoClient {
     /// All ranking genres with their trend tags. With a login, the account's settings decide
     /// whether the adult genre (例のソレ) is included.

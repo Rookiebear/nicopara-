@@ -31,10 +31,18 @@ final class Router {
     /// 各タブで、何枚目が動画ページか。続けて開いた動画ページを、まとめて閉じるために使う。
     @ObservationIgnored private var videoLevels: [Tab: Set<Int>] = [:]
 
-    /// 動画ページが表示されたときに呼ぶ。
-    func noteVideo(in tab: Tab) {
-        videoLevels[tab, default: []].insert(self[tab].count)
+    /// 動画ページが初めて表示されたときに呼ぶ。何枚目かを返す。
+    func noteVideo(in tab: Tab) -> Int {
+        let level = self[tab].count
+        videoLevels[tab, default: []].insert(level)
+        return level
     }
+
+    /// タブに重なっている画面の数。
+    func depth(in tab: Tab) -> Int { self[tab].count }
+
+    /// 一番上の画面が動画ページか。
+    func isVideoOnTop(in tab: Tab) -> Bool { videoLevels[tab]?.contains(self[tab].count) == true }
 
     /// 一番上から続いている動画ページをすべて閉じ、その前に見ていた画面に戻る。
     func closeVideos(in tab: Tab) {
