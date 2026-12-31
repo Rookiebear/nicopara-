@@ -27,7 +27,7 @@ struct LocalListView: View {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        groupChip(nil, title: String(localized: "全部 \(library.items.count)"))
+                        groupChip(nil, title: "すべて \(library.items.count)")
                         ForEach(library.groups, id: \.self) { name in
                             groupChip(name, title: "\(library.displayName(name)) \(library.count(in: name))")
                         }
@@ -39,10 +39,10 @@ struct LocalListView: View {
             ForEach(shown) { item in
                 NavigationLink(value: item.video.id) { VideoRow(video: item.video) }
                     .swipeActions {
-                        Button("删除", role: .destructive) { library.remove([item.id]) }
+                        Button("削除", role: .destructive) { library.remove([item.id]) }
                     }
                     .contextMenu {
-                        Menu("移到分组") {
+                        Menu("グループへ移動") {
                             ForEach(library.groups, id: \.self) { name in
                                 Button {
                                     library.move(item.id, to: name)
@@ -55,12 +55,12 @@ struct LocalListView: View {
                                 }
                             }
                         }
-                        Button("删除", systemImage: "trash", role: .destructive) { library.remove([item.id]) }
+                        Button("削除", systemImage: "trash", role: .destructive) { library.remove([item.id]) }
                     }
             }
 
             if shown.isEmpty {
-                Text(library.items.isEmpty ? "本地列表是空的。在视频页点「本地列表」加入。" : "没有符合条件的视频")
+                Text(library.items.isEmpty ? "ローカルリストは空です。動画ページから追加できます。" : "該当する動画はありません")
                     .foregroundStyle(.secondary)
                     .font(.footnote)
             }
@@ -70,20 +70,20 @@ struct LocalListView: View {
         }
         .listStyle(.plain)
         // Always visible, not tucked away when the list scrolls.
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索标题")
-        .navigationTitle("本地列表")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "タイトルを検索")
+        .navigationTitle("ローカルリスト")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
-                Button("听视频", systemImage: "headphones") {
+                Button("音声で聴く", systemImage: "headphones") {
                     // The list as shown (current group and search).
-                    listen.start(shown.map(\.video), title: group.map(library.displayName) ?? L("本地列表"),
+                    listen.start(shown.map(\.video), title: group.map(library.displayName) ?? "ローカルリスト",
                                  client: account.client, audioPreference: settings.defaultAudioQuality)
                 }
                 .disabled(shown.isEmpty)
-                Button("管理分组", systemImage: "folder") { showingGroups = true }
-                Button("导出", systemImage: "square.and.arrow.up") { export() }
-                Button("导入", systemImage: "square.and.arrow.down") { importing = true }
+                Button("グループを管理", systemImage: "folder") { showingGroups = true }
+                Button("書き出し", systemImage: "square.and.arrow.up") { export() }
+                Button("読み込み", systemImage: "square.and.arrow.down") { importing = true }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -94,13 +94,13 @@ struct LocalListView: View {
             document: exporting, contentType: .json,
             defaultFilename: "nicopara-ローカルリスト-\(Date().formatted(.iso8601.year().month().day()))"
         ) { result in
-            if case .failure(let error) = result { message = String(localized: "导出失败：\(error.localizedDescription)") }
+            if case .failure(let error) = result { message = "書き出しに失敗しました：\(error.localizedDescription)" }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             importFile(result)
         }
-        .alert("本地列表", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("好") {}
+        .alert("ローカルリスト", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") {}
         } message: {
             Text(message ?? "")
         }
@@ -122,7 +122,7 @@ struct LocalListView: View {
         do {
             exporting = LocalListDocument(data: try LocalLibrary.encoder.encode(library.exportArchive()))
         } catch {
-            message = String(localized: "导出失败：\(error.localizedDescription)")
+            message = "書き出しに失敗しました：\(error.localizedDescription)"
         }
     }
 
@@ -132,9 +132,9 @@ struct LocalListView: View {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             let added = try library.importArchive(Data(contentsOf: url))
-            message = String(localized: "导入完成：新增 \(added) 个视频（已有的保持不变）")
+            message = "読み込み完了：\(added) 件追加（既存はそのまま）"
         } catch {
-            message = String(localized: "导入失败：不是 nicopara 导出的本地列表文件（\(error.localizedDescription)）")
+            message = "読み込み失敗：nicopara のローカルリストファイルではありません（\(error.localizedDescription)）"
         }
     }
 }
@@ -150,10 +150,10 @@ private struct GroupManager: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("新建分组") {
+                Section("新しいグループ") {
                     HStack {
-                        TextField("分组名", text: $newName)
-                        Button("添加") {
+                        TextField("グループ名", text: $newName)
+                        Button("追加") {
                             if library.addGroup(newName) { newName = "" }
                         }
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -168,8 +168,8 @@ private struct GroupManager: View {
                         }
                         .swipeActions {
                             if name != LocalLibrary.defaultGroup {
-                                Button("删除", role: .destructive) { library.deleteGroup(name) }
-                                Button("重命名") {
+                                Button("削除", role: .destructive) { library.deleteGroup(name) }
+                                Button("名前を変更") {
                                     renameText = name
                                     renaming = name
                                 }
@@ -177,18 +177,18 @@ private struct GroupManager: View {
                         }
                     }
                 } footer: {
-                    Text("左滑分组可以重命名或删除；删除分组后，里面的视频会移到「默认」。")
+                    Text("グループを左にスワイプして名前変更・削除。削除すると動画は「デフォルト」に移ります。")
                 }
             }
-            .navigationTitle("管理分组")
+            .navigationTitle("グループを管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } }
             }
-            .alert("重命名分组", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("新名字", text: $renameText)
-                Button("取消", role: .cancel) {}
-                Button("确定") {
+            .alert("グループ名を変更", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("新しい名前", text: $renameText)
+                Button("キャンセル", role: .cancel) {}
+                Button("OK") {
                     if let old = renaming { library.renameGroup(old, to: renameText) }
                 }
             }

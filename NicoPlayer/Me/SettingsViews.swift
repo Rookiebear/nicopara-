@@ -15,10 +15,10 @@ struct AccountSettingsView: View {
                 LoggedInWebView(url: Self.url, userSession: session)
                     .ignoresSafeArea(edges: .bottom)
             } else {
-                LoginRequiredView(feature: "账户设置")
+                LoginRequiredView(feature: "アカウント設定")
             }
         }
-        .navigationTitle("账户设置")
+        .navigationTitle("アカウント設定")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { Task { await account.refresh() } }
     }

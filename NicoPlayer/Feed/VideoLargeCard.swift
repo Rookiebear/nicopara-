@@ -101,7 +101,7 @@ struct VideoBadges: View {
                 .background(Theme.badge, in: .rect(cornerRadius: 4))
         }
         if video.isPaymentRequired {
-            Text("付费")
+            Text("有料")
                 .foregroundStyle(.black)
                 .padding(.horizontal, 4)
                 .background(Theme.paid, in: .rect(cornerRadius: 4))
@@ -137,7 +137,7 @@ struct VideoMenu: View {
         Menu {
             if account.isLoggedIn {
                 let saved = watchLater.contains(id)
-                Button(saved ? "已在稍后" : "稍后观看", systemImage: saved ? "clock.fill" : "clock") {
+                Button(saved ? "あとで見る済み" : "あとで見る", systemImage: saved ? "clock.fill" : "clock") {
                     Task {
                         // 一覧を読む前に切り替えると、登録済みかどうかを取り違える。
                         await watchLater.loadIfNeeded(account.client)
@@ -147,12 +147,12 @@ struct VideoMenu: View {
                 }
             }
             if account.isLoggedIn {
-                Button("添加到我的列表", systemImage: "folder.badge.plus") { showingMylists = true }
+                Button("マイリストに追加", systemImage: "folder.badge.plus") { showingMylists = true }
             }
             if library.item(for: id) != nil {
-                Button("取消收藏", systemImage: "star.slash") { library.remove([id]) }
+                Button("保存を解除", systemImage: "star.slash") { library.remove([id]) }
             } else if let summary {
-                Menu("收藏到本地列表", systemImage: "star") {
+                Menu("ローカルリストに保存", systemImage: "star") {
                     ForEach(library.groups, id: \.self) { name in
                         Button(library.displayName(name)) { library.add(summary, to: name) }
                     }
@@ -160,7 +160,7 @@ struct VideoMenu: View {
             }
             if let url = URL(string: id.watchURL) {
                 ShareLink(item: url, subject: Text(verbatim: title)) {
-                    Label("分享", systemImage: "square.and.arrow.up")
+                    Label("共有", systemImage: "square.and.arrow.up")
                 }
             }
         } label: {
@@ -171,7 +171,7 @@ struct VideoMenu: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel("更多操作")
+        .accessibilityLabel("その他の操作")
         .sheet(isPresented: $showingMylists) { AddToMylistSheet(video: id) }
     }
 }

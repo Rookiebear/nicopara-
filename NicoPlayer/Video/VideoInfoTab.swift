@@ -67,7 +67,7 @@ struct VideoInfoTab: View {
         }
         .buttonStyle(.plain)
         .disabled(!account.isLoggedIn)
-        .accessibilityLabel("点赞")
+        .accessibilityLabel("いいね！")
         .accessibilityValue(Text(verbatim: "\(page.likeCount)"))
         .accessibilityAddTraits(page.isLiked ? .isSelected : [])
     }
@@ -90,10 +90,10 @@ struct VideoInfoTab: View {
                 if account.isLoggedIn {
                     Group {
                         if page.isFollowing ?? false {
-                            Button("已关注") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
+                            Button("フォロー中") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
                                 .buttonStyle(.bordered)
                         } else {
-                            Button("去关注") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
+                            Button("フォローする") { toggleFollow(NicoUser(id: id, nickname: name, iconURL: iconURL)) }
                                 .buttonStyle(.borderedProminent)
                                 .tint(settings.accentFill)
                         }
@@ -107,7 +107,7 @@ struct VideoInfoTab: View {
             HStack(spacing: 10) {
                 avatar(iconURL)
                 Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("频道").font(.footnote).padding(.horizontal, 5).padding(.vertical, 1)
+                Text("チャンネル").font(.footnote).padding(.horizontal, 5).padding(.vertical, 1)
                     .background(.quaternary, in: .capsule)
             }
         case nil:
@@ -117,8 +117,8 @@ struct VideoInfoTab: View {
 
     private var uploaderNumbers: String {
         var parts: [String] = []
-        if let profile = page.profile { parts.append("\(VideoCard.compact(profile.followerCount)) 粉丝") }
-        if let count = page.uploadCount { parts.append("\(count) 投稿") }
+        if let profile = page.profile { parts.append("フォロワー \(VideoCard.compact(profile.followerCount))") }
+        if let count = page.uploadCount { parts.append("投稿 \(count)") }
         return parts.isEmpty ? " " : parts.joined(separator: "  ")
     }
 
@@ -139,7 +139,7 @@ struct VideoInfoTab: View {
     private func stats(_ info: VideoInfo) -> some View {
         HStack(spacing: 12) {
             if let date = info.registeredAt {
-                Text("投稿于 \(date.formatted(date: .numeric, time: .omitted))")
+                Text("\(date.formatted(date: .numeric, time: .omitted)) 投稿")
             }
             StatLabel(icon: "play.fill", value: VideoCard.compact(info.counts.view))
             StatLabel(icon: "text.bubble.fill", value: VideoCard.compact(info.counts.comment))
@@ -172,7 +172,7 @@ struct VideoInfoTab: View {
                 HStack(spacing: 8) {
                     Text(verbatim: tags.joined(separator: ", ")).foregroundStyle(Theme.text).lineLimit(1)
                     Spacer(minLength: 0)
-                    Text("查看更多").foregroundStyle(.tint).fixedSize()
+                    Text("もっと見る").foregroundStyle(.tint).fixedSize()
                 }
                 .font(.footnote)
                 .frame(minHeight: 44)
@@ -207,7 +207,7 @@ struct VideoInfoTab: View {
                 Text(verbatim: page.id.rawValue)
                     .font(.footnote).foregroundStyle(Theme.secondaryText).textSelection(.enabled)
             }
-            Button(descriptionExpanded ? "收起" : "展开简介") { descriptionExpanded.toggle() }
+            Button(descriptionExpanded ? "閉じる" : "続きを表示") { descriptionExpanded.toggle() }
                 .font(.footnote)
                 .frame(minHeight: 44)
         }
@@ -220,13 +220,13 @@ struct VideoInfoTab: View {
     private func seriesCard(_ series: SeriesPosition) -> some View {
         NavigationLink(value: Route.series(series.series, current: page.id)) {
             HStack(spacing: 8) {
-                Text("合集：").font(.subheadline.weight(.semibold))
+                Text("シリーズ：").font(.subheadline.weight(.semibold))
                 Text(series.series.title).font(.subheadline).lineLimit(1)
                 Spacer(minLength: 8)
                 if let order = series.order, let total = series.totalCount {
                     Text("\(order)/\(total)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 } else if let total = series.totalCount {
-                    Text("共 \(total)").font(.subheadline).foregroundStyle(.secondary)
+                    Text("全 \(total)").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
             }
@@ -241,7 +241,7 @@ struct VideoInfoTab: View {
         if !page.related.isEmpty {
             Theme.separator.frame(height: 8)
             LazyVStack(alignment: .leading, spacing: 24) {
-                Text("相关推荐")
+                Text("関連動画")
                     .font(.title3.bold())
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 8)
@@ -256,9 +256,9 @@ struct VideoInfoTab: View {
     private func accessText(_ access: VideoInfo.Access) -> String {
         switch access {
         case .free: ""
-        case .premiumOnly: "仅高级会员可看"
-        case .channelMemberOnly: "仅频道会员可看"
-        case .paid: "付费视频"
+        case .premiumOnly: "プレミアム会員限定"
+        case .channelMemberOnly: "チャンネル会員限定"
+        case .paid: "有料動画"
         }
     }
 }
@@ -281,29 +281,29 @@ struct VideoActionBar: View {
                 let saved = library.item(for: info.id)
                 Menu {
                     if account.isLoggedIn {
-                        Button("添加到我的列表", systemImage: "folder.badge.plus") { showingMylists = true }
+                        Button("マイリストに追加", systemImage: "folder.badge.plus") { showingMylists = true }
                     }
                     if let saved {
-                        Section("在「\(library.displayName(saved.group))」里") {
+                        Section("「\(library.displayName(saved.group))」にあります") {
                             ForEach(library.groups.filter { $0 != saved.group }, id: \.self) { name in
-                                Button("移到「\(library.displayName(name))」") { library.move(info.id, to: name) }
+                                Button("「\(library.displayName(name))」へ移動") { library.move(info.id, to: name) }
                             }
-                            Button("取消收藏", systemImage: "trash", role: .destructive) { library.remove([info.id]) }
+                            Button("保存を解除", systemImage: "trash", role: .destructive) { library.remove([info.id]) }
                         }
                     } else {
-                        Section("收藏到本地列表") {
+                        Section("ローカルリストに保存") {
                             ForEach(library.groups, id: \.self) { name in
                                 Button(library.displayName(name)) { library.add(info.summary, to: name) }
                             }
                         }
                     }
                 } label: {
-                    label(saved != nil ? "folder.fill" : "folder.badge.plus", saved != nil ? "已收藏" : "收藏",
+                    label(saved != nil ? "folder.fill" : "folder.badge.plus", saved != nil ? "保存済み" : "保存",
                           active: saved != nil)
                 }
 
                 let later = watchLater.contains(info.id)
-                action(later ? "clock.fill" : "clock", later ? "已在稍后" : "稍后观看", active: later) {
+                action(later ? "clock.fill" : "clock", later ? "あとで見る済み" : "あとで見る", active: later) {
                     isTogglingWatchLater = true
                     Task {
                         await watchLater.toggle(info.id, account.client)
@@ -312,13 +312,13 @@ struct VideoActionBar: View {
                 }
                 .disabled(!account.isLoggedIn || isTogglingWatchLater || !watchLater.loaded)
 
-                action("text.bubble", "弹幕", perform: onShowComments)
+                action("text.bubble", "コメント", perform: onShowComments)
 
                 ShareLink(item: URL(string: info.id.watchURL)!, subject: Text(verbatim: info.title)) {
-                    label("square.and.arrow.up", "分享")
+                    label("square.and.arrow.up", "共有")
                 }
 
-                action("house", "回到首页", perform: onGoHome)
+                action("house", "ホームへ", perform: onGoHome)
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showingMylists) { AddToMylistSheet(video: info.id) }
@@ -335,7 +335,7 @@ struct VideoActionBar: View {
     private func label(_ icon: String, _ title: String, active: Bool = false) -> some View {
         VStack(spacing: 4) {
             Image(systemName: icon).font(.title3).frame(height: 28)
-            Text(verbatim: L(title)).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
+            Text(verbatim: title).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
         }
         .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.text))
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .top)

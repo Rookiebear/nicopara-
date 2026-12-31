@@ -23,7 +23,7 @@ enum NVAPI {
             throw NicoError.api(errorCode: envelope.meta.errorCode ?? "UNKNOWN", reasonCode: nil)
         }
         guard let payload = envelope.data else {
-            throw NicoError.decoding("missing data")
+            throw NicoError.decoding("データがありません")
         }
         return payload
     }

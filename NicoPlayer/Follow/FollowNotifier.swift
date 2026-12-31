@@ -36,8 +36,8 @@ enum FollowNotifier {
             content.title = first.uploaderName
             content.body = first.title
         } else {
-            content.title = L("关注动态")
-            content.body = String(localized: "有 \(uploads.count) 个新视频")
+            content.title = "フォロー新着"
+            content.body = "新しい動画が\(uploads.count)件あります"
         }
         content.sound = .default
         try? await UNUserNotificationCenter.current().add(

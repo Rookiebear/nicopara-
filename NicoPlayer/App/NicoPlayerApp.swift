@@ -24,7 +24,6 @@ struct NicoPlayerApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        Localization.install(AppSettings.storedLanguage)
         // Play sound even when the ring/silent switch is on silent.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
     }
@@ -34,19 +33,19 @@ struct NicoPlayerApp: App {
             @Bindable var router = router
             @Bindable var listen = listen
             TabView(selection: $router.tab) {
-                Tab("首页", systemImage: "tv", value: Router.Tab.feed) {
+                Tab("ホーム", systemImage: "tv", value: Router.Tab.feed) {
                     NavigationStack(path: $router.feedPath) { HomeView().nicoDestinations() }
                         .environment(\.currentTab, .feed)
                 }
-                Tab("排行榜", systemImage: "crown", value: Router.Tab.ranking) {
+                Tab("ランキング", systemImage: "crown", value: Router.Tab.ranking) {
                     NavigationStack(path: $router.rankingPath) { RankingView().nicoDestinations() }
                         .environment(\.currentTab, .ranking)
                 }
-                Tab("搜索", systemImage: "magnifyingglass", value: Router.Tab.search) {
+                Tab("検索", systemImage: "magnifyingglass", value: Router.Tab.search) {
                     NavigationStack(path: $router.searchPath) { SearchScreen().nicoDestinations() }
                         .environment(\.currentTab, .search)
                 }
-                Tab("关注动态", systemImage: "star", value: Router.Tab.follow) {
+                Tab("フォロー新着", systemImage: "star", value: Router.Tab.follow) {
                     NavigationStack(path: $router.followPath) { FollowView().nicoDestinations() }
                         .environment(\.currentTab, .follow)
                 }
@@ -56,7 +55,7 @@ struct NicoPlayerApp: App {
                         .environment(\.currentTab, .me)
                 } label: {
                     Label {
-                        Text("我的")
+                        Text("マイページ")
                     } icon: {
                         if let avatar { Image(uiImage: avatar) } else { Image(systemName: "person.crop.circle") }
                     }
@@ -87,9 +86,7 @@ struct NicoPlayerApp: App {
             .environment(mini)
             .environment(network)
             .tint(settings.accentColor)
-            .environment(\.locale, Locale(identifier: settings.language.rawValue))
-            // Rebuild every screen in the new language.
-            .id(settings.language)
+            .environment(\.locale, Locale(identifier: "ja_JP"))
             .task {
                 await account.refresh()
                 await follow.checkNewIfStale(account.client)

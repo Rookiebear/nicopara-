@@ -54,7 +54,7 @@ struct ListenView: View {
             Button { listen.stop() } label: {
                 Image(systemName: "xmark").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
             }
-            .accessibilityLabel("退出听视频")
+            .accessibilityLabel("音声モードを終了")
         }
         .padding(.horizontal, 8)
         .foregroundStyle(.primary)
@@ -100,7 +100,7 @@ struct ListenView: View {
                     .lineLimit(1)
                 if account.isLoggedIn, case .user = listen.info?.uploader {
                     let following = listen.isFollowing ?? false
-                    Button(following ? "已关注" : "关注") {
+                    Button(following ? "フォロー中" : "フォロー") {
                         Task {
                             if let now = await listen.toggleFollow(), case .user(let id, let name, let icon)? = listen.info?.uploader {
                                 follow.followChanged(NicoUser(id: id, nickname: name, iconURL: icon), isFollowing: now)
@@ -125,7 +125,7 @@ struct ListenView: View {
             listen.stop()
             router.push(video.id, in: router.tab)
         } label: {
-            Label("播放视频", systemImage: "play.rectangle")
+            Label("動画を再生", systemImage: "play.rectangle")
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
@@ -145,9 +145,9 @@ struct ListenView: View {
                 let saved = library.item(for: video.id)
                 Menu {
                     if let saved {
-                        Button("取消收藏", role: .destructive) { library.remove([video.id]) }
+                        Button("保存を解除", role: .destructive) { library.remove([video.id]) }
                         ForEach(library.groups.filter { $0 != saved.group }, id: \.self) { name in
-                            Button("移到「\(library.displayName(name))」") { library.move(video.id, to: name) }
+                            Button("「\(library.displayName(name))」へ移動") { library.move(video.id, to: name) }
                         }
                     } else {
                         ForEach(library.groups, id: \.self) { name in
@@ -155,16 +155,16 @@ struct ListenView: View {
                         }
                     }
                 } label: {
-                    tile(saved != nil ? "star.fill" : "star", Text(saved != nil ? "已收藏" : "收藏"), active: saved != nil)
+                    tile(saved != nil ? "star.fill" : "star", Text(saved != nil ? "保存済み" : "保存"), active: saved != nil)
                 }
                 .menuStyle(.button)
                 .modifier(TileBox())
             }
             GridRow {
-                gridButton("list.bullet.rectangle", Text("更换列表"), active: false) { showingSources = true }
+                gridButton("list.bullet.rectangle", Text("リストを変更"), active: false) { showingSources = true }
                     .modifier(TileBox())
                 ShareLink(item: URL(string: video.id.watchURL)!, subject: Text(verbatim: video.title)) {
-                    tile("square.and.arrow.up", Text("分享"), active: false)
+                    tile("square.and.arrow.up", Text("共有"), active: false)
                 }
                 .modifier(TileBox())
             }
@@ -226,14 +226,14 @@ struct ListenView: View {
         HStack {
             circleButton(listen.mode.symbol, size: 44, label: Text(verbatim: listen.mode.label)) { listen.cycleMode() }
             Spacer()
-            circleButton("backward.fill", size: 52, label: Text("上一首")) { Task { await listen.previous() } }
+            circleButton("backward.fill", size: 52, label: Text("前へ")) { Task { await listen.previous() } }
             Spacer()
             circleButton(listen.isPlaying ? "pause.fill" : "play.fill", size: 68, prominent: true,
-                         label: Text(listen.isPlaying ? "暂停" : "播放")) { listen.togglePlay() }
+                         label: Text(listen.isPlaying ? "一時停止" : "再生")) { listen.togglePlay() }
             Spacer()
-            circleButton("forward.fill", size: 52, label: Text("下一首")) { Task { await listen.next() } }
+            circleButton("forward.fill", size: 52, label: Text("次へ")) { Task { await listen.next() } }
             Spacer()
-            circleButton("list.bullet", size: 44, label: Text("列表")) { showingQueue = true }
+            circleButton("list.bullet", size: 44, label: Text("リスト")) { showingQueue = true }
         }
     }
 
@@ -258,7 +258,7 @@ struct ListenQueueSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("正在播放")
+            Text("再生中")
                 .font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
@@ -295,7 +295,7 @@ struct ListenQueueSheet: View {
                 .onAppear { if let current = listen.current { proxy.scrollTo(current.id, anchor: .center) } }
             }
             Divider()
-            Button("关闭") { dismiss() }
+            Button("オフ") { dismiss() }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
         }
@@ -314,18 +314,18 @@ struct ListenSourceSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("本地列表") {
-                    source(String(localized: "全部 \(library.items.count)"), videos: library.items.map(\.video))
+                Section("ローカルリスト") {
+                    source("すべて \(library.items.count)", videos: library.items.map(\.video))
                     ForEach(library.groups, id: \.self) { group in
                         let videos = library.items.filter { $0.group == group }.map(\.video)
                         source("\(library.displayName(group)) \(videos.count)", videos: videos)
                     }
                 }
             }
-            .navigationTitle("更换列表")
+            .navigationTitle("リストを変更")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])

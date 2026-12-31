@@ -12,14 +12,14 @@ struct FollowView: View {
     var body: some View {
         Group {
             if !account.isLoggedIn {
-                LoginRequiredView(feature: "关注")
+                LoginRequiredView(feature: "フォロー")
             } else {
                 feed
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
-        .navigationTitle("关注动态")
+        .navigationTitle("フォロー新着")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -42,7 +42,7 @@ struct FollowView: View {
                         dayHeader(day.date)
                     }
                 }
-                ListFooter(state: timeline, empty: "关注的 UP 主最近没有投稿")
+                ListFooter(state: timeline, empty: "フォロー中の投稿者の新着はありません")
             }
         }
         .refreshable {
@@ -108,7 +108,7 @@ struct FollowView: View {
             NavigationLink(value: Route.following) {
                 VStack(spacing: 4) {
                     Image(systemName: "list.bullet").font(.title3).frame(height: 48)
-                    Text("关注一览").font(.footnote).multilineTextAlignment(.center)
+                    Text("フォロー一覧").font(.footnote).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(Theme.text)
                 .frame(width: 88)
@@ -147,11 +147,11 @@ struct FollowView: View {
     private func dayHeader(_ date: Date) -> some View {
         Group {
             if Calendar.current.isDateInToday(date) {
-                Text("今天")
+                Text("今日")
             } else if Calendar.current.isDateInYesterday(date) {
-                Text("昨天")
+                Text("昨日")
             } else if date == .distantPast {
-                Text("更早")
+                Text("以前")
             } else {
                 Text(date, format: .dateTime.month().day().weekday())
             }
@@ -181,12 +181,12 @@ struct FollowingListView: View {
                         }
                     }
             }
-            ListFooter(state: store.following, empty: "还没有关注任何人")
+            ListFooter(state: store.following, empty: "まだ誰もフォローしていません")
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .navigationTitle("关注列表")
+        .navigationTitle("フォロー中")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refreshFollowing(account.client) }
         .task { await store.loadFollowingIfNeeded(account.client) }
@@ -205,7 +205,7 @@ private struct ListFooter<Item>: View {
             } else if state.isLoading || !state.loaded {
                 ProgressView()
             } else if state.items.isEmpty {
-                Text(verbatim: L(empty)).foregroundStyle(Theme.secondaryText).font(.footnote)
+                Text(verbatim: empty).foregroundStyle(Theme.secondaryText).font(.footnote)
             }
         }
         .frame(maxWidth: .infinity)
@@ -218,11 +218,11 @@ private struct ListFooter<Item>: View {
 private extension FollowFeedKind {
     var label: String {
         switch self {
-        case .video: L("视频")
-        case .shortVideo: L("短视频")
-        case .live: L("直播")
-        case .publish: L("投稿内容")
-        case .all: L("全部")
+        case .video: "動画"
+        case .shortVideo: "ショート"
+        case .live: "生放送"
+        case .publish: "投稿"
+        case .all: "すべて"
         }
     }
 }
@@ -256,7 +256,7 @@ private struct FollowUploadRow: View {
                             .fixedSize()
                     }
                     if isUnread {
-                        Text("新")
+                        Text("新着")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
@@ -264,7 +264,7 @@ private struct FollowUploadRow: View {
                             .fixedSize()
                     }
                 }
-                Text(verbatim: upload.message ?? L("投稿了视频")).font(.footnote).foregroundStyle(Theme.secondaryText)
+                Text(verbatim: upload.message ?? "動画を投稿しました").font(.footnote).foregroundStyle(Theme.secondaryText)
                 card.padding(.top, 4)
             }
         }

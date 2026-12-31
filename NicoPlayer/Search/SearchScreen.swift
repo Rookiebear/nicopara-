@@ -29,14 +29,14 @@ struct SearchScreen: View {
             searchField
             if isEditing, let linkedMylist {
                 Button { open(linkedMylist) } label: {
-                    Label("打开我的列表 \(linkedMylist.id)", systemImage: "folder")
+                    Label("マイリスト \(linkedMylist.id) を開く", systemImage: "folder")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(.horizontal, 16)
                 }
             }
             if isEditing, let linkedVideo {
                 Button { open(linkedVideo) } label: {
-                    Label("打开视频 \(linkedVideo.rawValue)", systemImage: "play.rectangle")
+                    Label("動画 \(linkedVideo.rawValue) を開く", systemImage: "play.rectangle")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(.horizontal, 16)
                 }
@@ -57,7 +57,7 @@ struct SearchScreen: View {
         .safeAreaInset(edge: .bottom) {
             if isEditing || submitted != nil { modeSwitch }
         }
-        .navigationTitle("搜索")
+        .navigationTitle("検索")
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -73,10 +73,10 @@ struct SearchScreen: View {
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("返回")
+                .accessibilityLabel("戻る")
             }
             HStack(spacing: 0) {
-                TextField("输入关键词或标签", text: $text)
+                TextField("キーワード・タグを入力", text: $text)
                     .font(.body)
                     .focused($isEditing)
                     .submitLabel(.search)
@@ -102,7 +102,7 @@ struct SearchScreen: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("清除")
+                    .accessibilityLabel("消去")
                 }
             }
             .padding(.leading, 12)
@@ -177,7 +177,7 @@ private struct SearchHistoryList: View {
     var body: some View {
         List {
             if !store.saved.isEmpty {
-                heading("保存的搜索") {
+                heading("保存した検索") {
                     Text(verbatim: "\(store.saved.count)/\(SearchHistoryStore.savedLimit)")
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
@@ -185,15 +185,15 @@ private struct SearchHistoryList: View {
                 ForEach(store.saved, id: \.self) { row($0, canDelete: false) }
             }
             if !store.history.isEmpty {
-                heading("搜索历史") {
-                    Button(isEditing ? "完成" : "编辑") { isEditing.toggle() }
+                heading("検索履歴") {
+                    Button(isEditing ? "完了" : "編集") { isEditing.toggle() }
                         .font(.subheadline)
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
                         .tint(Theme.text)
                 }
                 if isEditing {
-                    Button("清空搜索历史", role: .destructive) { confirmingClear = true }
+                    Button("検索履歴をすべて削除", role: .destructive) { confirmingClear = true }
                         .frame(minHeight: 44)
                         .listRowBackground(Theme.background)
                 }
@@ -205,17 +205,17 @@ private struct SearchHistoryList: View {
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             if store.saved.isEmpty, store.history.isEmpty {
-                ContentUnavailableView("搜索 Niconico", systemImage: "magnifyingglass",
-                                       description: Text("粘贴视频链接或输入 sm 编号可直接打开视频。"))
+                ContentUnavailableView("ニコニコを検索", systemImage: "magnifyingglass",
+                                       description: Text("動画リンクを貼るか sm 番号を入力すると直接開けます。"))
             }
         }
-        .alert("最多只能保存 10 条搜索", isPresented: $showingLimit) {
-            Button("好", role: .cancel) {}
+        .alert("保存できる検索は10件までです", isPresented: $showingLimit) {
+            Button("OK", role: .cancel) {}
         } message: {
-            Text("请先取消一条已保存的搜索。")
+            Text("先に、保存した検索のピンを1つ外してください。")
         }
-        .confirmationDialog("清空搜索历史？", isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("清空搜索历史", role: .destructive) {
+        .confirmationDialog("検索履歴をすべて削除しますか？", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("検索履歴をすべて削除", role: .destructive) {
                 store.clearHistory()
                 isEditing = false
             }
@@ -249,7 +249,7 @@ private struct SearchHistoryList: View {
                 Button { store.removeFromHistory(query) } label: {
                     Image(systemName: "trash").foregroundStyle(.red).frame(width: 44, height: 44).contentShape(.rect)
                 }
-                .accessibilityLabel("删除")
+                .accessibilityLabel("削除")
             } else {
                 let saved = store.isSaved(query)
                 Button {
@@ -261,7 +261,7 @@ private struct SearchHistoryList: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
-                .accessibilityLabel(saved ? "取消保存搜索" : "保存搜索")
+                .accessibilityLabel(saved ? "検索の保存を解除" : "検索を保存")
             }
         }
         // 1行にボタンが2つあるので、それぞれだけが反応するようにする。
@@ -349,7 +349,7 @@ struct SearchResultsView: View {
                     if let error {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(verbatim: error).foregroundStyle(.red).font(.footnote)
-                            Button("重试") {
+                            Button("再試行") {
                                 Task {
                                     if videos.isEmpty { await reload() } else { await loadNext() }
                                 }
@@ -358,7 +358,7 @@ struct SearchResultsView: View {
                     } else if isLoading {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if lastPage?.totalCount == 0 {
-                        Text("没有找到结果").font(.subheadline).foregroundStyle(Theme.secondaryText)
+                        Text("見つかりませんでした").font(.subheadline).foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .listRowSeparator(.hidden)
@@ -393,14 +393,14 @@ struct SearchResultsView: View {
     private var resultBar: some View {
         HStack(spacing: 0) {
             if let lastPage {
-                Text("共 \(lastPage.totalCount.formatted()) 个结果")
+                Text("\(lastPage.totalCount.formatted()) 件")
                     .font(.footnote)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             Menu {
-                Picker("排序", selection: sorting) {
+                Picker("並び替え", selection: sorting) {
                     ForEach(SearchSorting.all, id: \.self) { Text(verbatim: $0.label).tag($0) }
                 }
             } label: {
@@ -426,7 +426,7 @@ struct SearchResultsView: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(query.hasFilters ? "筛选（已启用）" : "筛选")
+            .accessibilityLabel(query.hasFilters ? "絞り込み（適用中）" : "絞り込み")
         }
         .padding(.leading, 16)
         .padding(.trailing, 4)
@@ -524,25 +524,25 @@ private struct SearchFilterSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    optionPicker("类型", $draft.kind, SearchQuery.Kind.allCases, \.label)
-                    optionPicker("时长", $draft.length, SearchQuery.LengthRange.allCases, \.label)
-                    optionPicker("投稿时间", $draft.posted, SearchQuery.PostedRange.allCases, \.label)
-                    optionPicker("类别", $draft.genre, SearchQuery.Genre.allCases, \.label)
+                    optionPicker("動画種別", $draft.kind, SearchQuery.Kind.allCases, \.label)
+                    optionPicker("再生時間", $draft.length, SearchQuery.LengthRange.allCases, \.label)
+                    optionPicker("投稿日時", $draft.posted, SearchQuery.PostedRange.allCases, \.label)
+                    optionPicker("ジャンル", $draft.genre, SearchQuery.Genre.allCases, \.label)
                 }
                 Section {
-                    Toggle("开始日期", isOn: $useStart)
+                    Toggle("開始日", isOn: $useStart)
                     if useStart {
-                        DatePicker("开始", selection: $start, in: ...Date(), displayedComponents: .date)
+                        DatePicker("開始", selection: $start, in: ...Date(), displayedComponents: .date)
                     }
-                    Toggle("结束日期", isOn: $useEnd)
+                    Toggle("終了日", isOn: $useEnd)
                     if useEnd {
-                        DatePicker("结束", selection: $end, in: ...Date(), displayedComponents: .date)
+                        DatePicker("終了", selection: $end, in: ...Date(), displayedComponents: .date)
                     }
                 } footer: {
-                    Text("按日本时间的投稿日期筛选，和网页版的「開始日 / 終了日」相同。")
+                    Text("日本時間の投稿日で絞り込みます（Web版の開始日・終了日と同じ）。")
                 }
                 Section {
-                    Button("重置筛选") {
+                    Button("絞り込みをリセット") {
                         draft.kind = .any
                         draft.length = .any
                         draft.posted = .any
@@ -552,12 +552,12 @@ private struct SearchFilterSheet: View {
                     }
                 }
             }
-            .navigationTitle("筛选")
+            .navigationTitle("絞り込み")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("应用") {
+                    Button("適用") {
                         draft.startDate = useStart ? start.formatted(Self.japan) : nil
                         draft.endDate = useEnd ? end.formatted(Self.japan) : nil
                         query = draft

@@ -189,7 +189,7 @@ final class VideoPageModel {
         } catch {
             isLiked = !liked
             likeCount += liked ? -1 : 1
-            actionError = String(localized: "点赞失败：\(error.localizedDescription)")
+            actionError = "いいね！できませんでした：\(error.localizedDescription)"
         }
     }
 
@@ -206,7 +206,7 @@ final class VideoPageModel {
             return following
         } catch {
             isFollowing = !following
-            actionError = String(localized: "关注失败：\(error.localizedDescription)")
+            actionError = "フォローできませんでした：\(error.localizedDescription)"
             return nil
         }
     }
@@ -216,7 +216,7 @@ final class VideoPageModel {
             comments = try await client.comments(for: info)
             commentsError = nil
         } catch {
-            commentsError = String(localized: "弹幕加载失败：\(error.localizedDescription)")
+            commentsError = "コメントを読み込めませんでした：\(error.localizedDescription)"
         }
         commentsLoaded = true
     }

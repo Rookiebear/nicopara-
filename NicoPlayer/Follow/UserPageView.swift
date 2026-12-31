@@ -34,7 +34,7 @@ struct UserPageView: View {
                             }
                         }
                         if let lastPage {
-                            Text("\(lastPage.totalCount) 个投稿").font(.caption).foregroundStyle(.secondary)
+                            Text("投稿 \(lastPage.totalCount) 件").font(.caption).foregroundStyle(.secondary)
                         }
                         Text("ID \(shown.id)").font(.caption2).foregroundStyle(.secondary)
                     }
@@ -53,11 +53,11 @@ struct UserPageView: View {
                 } else if isLoading {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 } else if lastPage?.totalCount == 0 {
-                    Text("还没有投稿").foregroundStyle(.secondary).font(.footnote)
+                    Text("まだ投稿がありません").foregroundStyle(.secondary).font(.footnote)
                 }
             } header: {
                 HStack {
-                    Text("投稿视频")
+                    Text("投稿動画")
                     Spacer()
                     Menu {
                         ForEach(UserVideoSort.allCases, id: \.self) { key in
@@ -127,14 +127,14 @@ extension UserVideoSort {
     /// The site's wording, e.g. 投稿日时：新→旧.
     func label(_ order: SearchQuery.SortOrder) -> String {
         let (name, high, low): (String, String, String) = switch self {
-        case .registeredAt: ("投稿时间", "新→旧", "旧→新")
-        case .viewCount: ("播放数", "多→少", "少→多")
-        case .lastCommentTime: ("最新评论", "新→旧", "旧→新")
-        case .commentCount: ("评论数", "多→少", "少→多")
-        case .likeCount: ("点赞数", "多→少", "少→多")
-        case .mylistCount: ("收藏数", "多→少", "少→多")
-        case .duration: ("时长", "长→短", "短→长")
+        case .registeredAt: ("投稿日時", "新しい順", "古い順")
+        case .viewCount: ("再生数", "多い順", "少ない順")
+        case .lastCommentTime: ("コメント日時", "新しい順", "古い順")
+        case .commentCount: ("コメント数", "多い順", "少ない順")
+        case .likeCount: ("いいね！数", "多い順", "少ない順")
+        case .mylistCount: ("マイリスト数", "多い順", "少ない順")
+        case .duration: ("再生時間", "長い順", "短い順")
         }
-        return "\(L(name))：\(L(order == .desc ? high : low))"
+        return "\(name)：\(order == .desc ? high : low)"
     }
 }

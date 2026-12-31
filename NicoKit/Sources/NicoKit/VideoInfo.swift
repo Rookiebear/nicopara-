@@ -99,7 +99,7 @@ extension VideoInfo {
             )
         }
         guard let id = VideoID(parsing: video.id) else {
-            throw NicoError.decoding("unexpected video id \(video.id)")
+            throw NicoError.decoding("動画IDの形式が想定外です：\(video.id)")
         }
 
         let uploader: Uploader? =

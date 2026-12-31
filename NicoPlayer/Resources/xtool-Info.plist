@@ -5,11 +5,16 @@
 	<key>CFBundleDisplayName</key>
 	<string>nicopara</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.7.0</string>
+	<string>0.7.1</string>
 	<key>CFBundleVersion</key>
-	<string>22</string>
+	<string>23</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ja</string>
+	<!-- 「戻る」や「コピー」など、iOSが用意する文字も日本語にする。 -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ja</string>
+	</array>
 	<!-- All three must be declared for the fullscreen player to rotate; AppDelegate then
 	     narrows it to portrait, or landscape while fullscreen. -->
 	<!-- Picture in picture (and, later, listening in the background) needs background audio. -->

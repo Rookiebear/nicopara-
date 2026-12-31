@@ -88,7 +88,7 @@ struct PlayerSurface: View {
 
             VStack {
                 if model.isBoosted {
-                    Label("\(model.boostRate.formatted())x 倍速中", systemImage: "forward.fill")
+                    Label("\(model.boostRate.formatted())倍速再生中", systemImage: "forward.fill")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
@@ -117,11 +117,11 @@ struct PlayerSurface: View {
         .sheet(isPresented: $showingDanmakuSettings) {
             NavigationStack {
                 DanmakuSettingsForm()
-                    .navigationTitle("弹幕设置")
+                    .navigationTitle("コメント設定")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { showingDanmakuSettings = false }
+                            Button("完了") { showingDanmakuSettings = false }
                         }
                     }
             }
@@ -145,17 +145,17 @@ struct PlayerSurface: View {
             Color.black.opacity(0.4).allowsHitTesting(false)
 
             HStack(spacing: isQueued ? 12 : 32) {
-                if isQueued { queueButton("backward.end.fill", label: "上一个视频", action: onPrevious) }
-                skipButton(-10, icon: "gobackward.10", label: "后退 10 秒")
+                if isQueued { queueButton("backward.end.fill", label: "前の動画", action: onPrevious) }
+                skipButton(-10, icon: "gobackward.10", label: "10秒戻る")
                 Button { model.togglePlay(); scheduleHide() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                         .font(.largeTitle)
                         .frame(width: 64, height: 64)
                         .contentShape(.rect)
                 }
-                .accessibilityLabel(model.isPlaying ? "暂停" : "播放")
-                skipButton(10, icon: "goforward.10", label: "前进 10 秒")
-                if isQueued { queueButton("forward.end.fill", label: "下一个视频", action: onNext) }
+                .accessibilityLabel(model.isPlaying ? "一時停止" : "再生")
+                skipButton(10, icon: "goforward.10", label: "10秒進む")
+                if isQueued { queueButton("forward.end.fill", label: "次の動画", action: onNext) }
             }
 
             VStack(spacing: 0) {
@@ -185,7 +185,7 @@ struct PlayerSurface: View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Button(action: onToggleFullscreen) { controlIcon("chevron.left") }
-                    .accessibilityLabel("退出全屏")
+                    .accessibilityLabel("全画面を終了")
                 Text(title).font(.subheadline.weight(.medium)).lineLimit(1)
                 Spacer()
                 pictureInPictureButton
@@ -201,10 +201,10 @@ struct PlayerSurface: View {
                 Button { model.togglePlay(); scheduleHide() } label: {
                     controlIcon(model.isPlaying ? "pause.fill" : "play.fill")
                 }
-                .accessibilityLabel(model.isPlaying ? "暂停" : "播放")
+                .accessibilityLabel(model.isPlaying ? "一時停止" : "再生")
                 if isQueued {
-                    queueButton("backward.end.fill", label: "上一个视频", action: onPrevious)
-                    queueButton("forward.end.fill", label: "下一个视频", action: onNext)
+                    queueButton("backward.end.fill", label: "前の動画", action: onPrevious)
+                    queueButton("forward.end.fill", label: "次の動画", action: onNext)
                 }
                 PlayerProgress(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
                 danmakuToggle
@@ -247,20 +247,20 @@ struct PlayerSurface: View {
         } label: {
             controlIcon(settings.danmakuEnabled ? "text.bubble.fill" : "text.bubble")
         }
-        .accessibilityLabel(settings.danmakuEnabled ? "关闭弹幕" : "打开弹幕")
+        .accessibilityLabel(settings.danmakuEnabled ? "コメントを非表示" : "コメントを表示")
     }
 
     private var fullscreenButton: some View {
         Button(action: onToggleFullscreen) {
             controlIcon(isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
         }
-        .accessibilityLabel(isFullscreen ? "退出全屏" : "全屏")
+        .accessibilityLabel(isFullscreen ? "全画面を終了" : "全画面")
     }
 
     /// 「▶×1.0」。押すと速さを選べる。
     private var rateMenu: some View {
         Menu {
-            Picker("倍速", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
+            Picker("再生速度", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
                 ForEach(Self.rates, id: \.self) { Text(verbatim: Self.rateText($0)).tag($0) }
             }
             // メニューが開いている間は、操作ボタンを消さない。
@@ -284,7 +284,7 @@ struct PlayerSurface: View {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
         }
-        .accessibilityLabel("倍速")
+        .accessibilityLabel("再生速度")
         .accessibilityValue(Text(verbatim: Self.rateText(model.playbackRate)))
     }
 
@@ -297,7 +297,7 @@ struct PlayerSurface: View {
             Button { model.togglePictureInPicture() } label: {
                 controlIcon("pip.enter")
             }
-            .accessibilityLabel("画中画")
+            .accessibilityLabel("ピクチャ・イン・ピクチャ")
         }
     }
 
@@ -306,18 +306,18 @@ struct PlayerSurface: View {
         Menu {
             // 縦向きでは、倍速とPiPは専用のボタンにある。
             if isFullscreen {
-                Picker("倍速", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
+                Picker("再生速度", selection: Binding(get: { model.playbackRate }, set: { model.playbackRate = $0 })) {
                     ForEach(Self.rates, id: \.self) { rate in
-                        Text(rate == 1 ? "正常" : "\(rate.formatted())x").tag(rate)
+                        Text(rate == 1 ? "標準" : "\(rate.formatted())x").tag(rate)
                     }
                 }
                 .pickerStyle(.menu)
             }
 
             if !quality.videos.isEmpty, let onSelect = quality.onSelect {
-                Picker("画质", selection: Binding(get: { quality.selectedVideo ?? "" },
+                Picker("画質", selection: Binding(get: { quality.selectedVideo ?? "" },
                                                 set: { onSelect($0.isEmpty ? nil : $0, quality.selectedAudio) })) {
-                    Text("自动").tag("")
+                    Text("自動").tag("")
                     ForEach(quality.videos, id: \.id) { stream in
                         Text(qualityLabel(stream)).tag(stream.id).selectionDisabled(!stream.isAvailable)
                     }
@@ -325,9 +325,9 @@ struct PlayerSurface: View {
                 .pickerStyle(.menu)
             }
             if quality.audios.count > 1, let onSelect = quality.onSelect {
-                Picker("音质", selection: Binding(get: { quality.selectedAudio ?? "" },
+                Picker("音質", selection: Binding(get: { quality.selectedAudio ?? "" },
                                                 set: { onSelect(quality.selectedVideo, $0.isEmpty ? nil : $0) })) {
-                    Text("自动").tag("")
+                    Text("自動").tag("")
                     ForEach(quality.audios, id: \.id) { stream in
                         Text(audioLabel(stream)).tag(stream.id).selectionDisabled(!stream.isAvailable)
                     }
@@ -335,13 +335,13 @@ struct PlayerSurface: View {
                 .pickerStyle(.menu)
             }
 
-            Picker("循环播放", selection: Binding(get: { settings.loopPlayback }, set: { settings.loopPlayback = $0 })) {
-                Text("开启").tag(true)
-                Text("关闭").tag(false)
+            Picker("ループ再生", selection: Binding(get: { settings.loopPlayback }, set: { settings.loopPlayback = $0 })) {
+                Text("オン").tag(true)
+                Text("オフ").tag(false)
             }
             .pickerStyle(.menu)
-            Toggle("左右反转", isOn: Binding(get: { model.isMirrored }, set: { model.isMirrored = $0 }))
-            Button("弹幕设置") { showingDanmakuSettings = true }
+            Toggle("左右反転", isOn: Binding(get: { model.isMirrored }, set: { model.isMirrored = $0 }))
+            Button("コメント設定") { showingDanmakuSettings = true }
                 // Menu content appears / disappears with the open menu: keep the controls
                 // (and so the menu) on screen meanwhile.
                 .onAppear {
@@ -355,7 +355,7 @@ struct PlayerSurface: View {
         } label: {
             controlIcon("gearshape.fill")
         }
-        .accessibilityLabel("播放设置")
+        .accessibilityLabel("再生設定")
     }
 
     private func qualityLabel(_ stream: VideoInfo.Stream) -> String {
@@ -378,7 +378,7 @@ struct PlayerSurface: View {
                 VStack(spacing: 8) {
                     Image(systemName: isBrightness ? "sun.max.fill" : (value == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill"))
                         .font(.title2)
-                    Text("\(L(isBrightness ? "亮度" : "音量")) \(Int((value * 100).rounded()))%").font(.footnote.monospacedDigit())
+                    Text("\(isBrightness ? "明るさ" : "音量") \(Int((value * 100).rounded()))%").font(.footnote.monospacedDigit())
                     ProgressView(value: value).tint(.white).frame(width: 110)
                 }
             }
@@ -608,7 +608,7 @@ private struct PlayerSeekBar: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("播放位置")
+        .accessibilityLabel("再生位置")
         .accessibilityValue(Text(verbatim: PlayerModel.format(model.currentTime)))
         .accessibilityAdjustableAction { direction in
             model.seek(to: model.currentTime + (direction == .increment ? 10 : -10))
@@ -630,6 +630,6 @@ struct PlayerCloseButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("返回")
+        .accessibilityLabel("戻る")
     }
 }

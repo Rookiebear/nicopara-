@@ -38,7 +38,7 @@ final class TranslationStore {
             for (text, result) in zip(missing, results) { cache[key(text, target)] = result }
             lastError = nil
         } catch {
-            lastError = String(localized: "翻译失败：\(error.localizedDescription)")
+            lastError = "翻訳に失敗しました：\(error.localizedDescription)"
         }
     }
 

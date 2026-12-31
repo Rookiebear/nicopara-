@@ -56,21 +56,9 @@ final class AppSettings {
     // MARK: 外观
     /// "#RRGGBB".
     var accentHex: String { didSet { save(accentHex, "accentHex") } }
-    var language: AppLanguage {
-        didSet {
-            save(language.rawValue, "language")
-            Localization.language = language
-        }
-    }
-
-    /// Read before the settings object exists (to install the language at launch).
-    static var storedLanguage: AppLanguage {
-        AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .japanese
-    }
-
     /// Languages offered for translation (Google codes).
     static let targets: [(code: String, name: String)] = [
-        ("ja", "日本語"), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"), ("en", "English"), ("ko", "한국어"),
+        ("ja", "日本語"), ("en", "英語"), ("zh-CN", "中国語(簡体字)"), ("zh-TW", "中国語(繁体字)"), ("ko", "韓国語"),
     ]
 
     static let defaultAccentHex = "#2864C4"
@@ -86,7 +74,7 @@ final class AppSettings {
             "savesCellularData": false, "miniPlayer": true, "followNotifications": false,
             "defaultVideoQuality": "auto", "defaultAudioQuality": "auto",
             "translationEnabled": false, "translationTarget": "ja",
-            "accentHex": Self.defaultAccentHex, "language": "ja",
+            "accentHex": Self.defaultAccentHex,
         ])
         danmakuEnabled = defaults.bool(forKey: "danmakuEnabled")
         danmakuOpacity = defaults.double(forKey: "danmakuOpacity")
@@ -117,7 +105,6 @@ final class AppSettings {
         translationEnabled = defaults.bool(forKey: "translationEnabled")
         translationTarget = defaults.string(forKey: "translationTarget") ?? "ja"
         accentHex = defaults.string(forKey: "accentHex") ?? Self.defaultAccentHex
-        language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .japanese
     }
 
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
@@ -171,20 +158,6 @@ final class AppSettings {
         default: break
         }
         return selection
-    }
-}
-
-enum AppLanguage: String, CaseIterable {
-    case chinese = "zh-Hans"
-    case english = "en"
-    case japanese = "ja"
-
-    var name: String {
-        switch self {
-        case .chinese: "中文"
-        case .english: "English"
-        case .japanese: "日本語"
-        }
     }
 }
 

@@ -24,6 +24,7 @@ final class LocalLibrary {
         var items: [Item]
     }
 
+    /// 端末に保存済みの一覧と書き出したファイルに入っている名前なので、変えない。画面には `displayName` を出す。
     static let defaultGroup = "默认"
 
     /// Newest added first.
@@ -42,8 +43,8 @@ final class LocalLibrary {
 
     func item(for id: VideoID) -> Item? { items.first { $0.id == id } }
 
-    /// The group's name for display (the default group's stored name is Chinese).
-    func displayName(_ group: String) -> String { group == Self.defaultGroup ? L(group) : group }
+    /// The group's name for display (the stored name of the default group is an internal key).
+    func displayName(_ group: String) -> String { group == Self.defaultGroup ? "デフォルト" : group }
 
     func count(in group: String) -> Int { items.count { $0.group == group } }
 
@@ -127,7 +128,7 @@ final class LocalLibrary {
             try Self.encoder.encode(exportArchive()).write(to: Self.fileURL, options: .atomic)
             saveError = nil
         } catch {
-            saveError = String(localized: "本地列表保存失败：\(error.localizedDescription)")
+            saveError = "ローカルリストを保存できませんでした：\(error.localizedDescription)"
         }
     }
 

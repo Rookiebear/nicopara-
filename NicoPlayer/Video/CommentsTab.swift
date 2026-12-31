@@ -6,9 +6,9 @@ import SwiftUI
 /// 20 before and after wherever the user scrolls.
 struct CommentsPanel: View {
     enum Sort: String, CaseIterable {
-        case timeline = "按时间点"
-        case hot = "最热"
-        case newest = "最新"
+        case timeline = "再生時間順"
+        case hot = "人気"
+        case newest = "新着"
     }
 
     let page: VideoPageModel
@@ -48,7 +48,7 @@ struct CommentsPanel: View {
                 } else if let error = page.commentsError {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 } else if comments.isEmpty {
-                    Text("还没有弹幕").font(.footnote).foregroundStyle(.secondary)
+                    Text("コメントはまだありません").font(.footnote).foregroundStyle(.secondary)
                 }
                 if settings.translationEnabled, let error = translator.lastError {
                     Text(error).font(.footnote).foregroundStyle(.red)
@@ -67,18 +67,18 @@ struct CommentsPanel: View {
         VStack(spacing: 0) {
             Capsule().fill(Theme.secondaryText).frame(width: 40, height: 4).padding(.top, 8)
             HStack(spacing: 8) {
-                Text("弹幕").font(.headline).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Text("コメント").font(.headline).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
                 if page.commentsLoaded {
                     Text(verbatim: comments.count.formatted()).font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
                 Spacer()
                 Menu {
-                    Picker("排序", selection: $sort) {
-                        ForEach(Sort.allCases, id: \.self) { Text(L($0.rawValue)).tag($0) }
+                    Picker("並び替え", selection: $sort) {
+                        ForEach(Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(verbatim: L(sort.rawValue))
+                        Text(verbatim: sort.rawValue)
                         Image(systemName: "arrowtriangle.down.fill").imageScale(.small)
                     }
                     .font(.subheadline)
@@ -94,7 +94,7 @@ struct CommentsPanel: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("收起")
+                .accessibilityLabel("閉じる")
             }
             .padding(.leading, 16)
             .padding(.trailing, 4)
@@ -139,7 +139,7 @@ private struct CommentRow: View {
                     if let date = comment.postedAt {
                         Text(verbatim: date.formatted(date: .numeric, time: .omitted))
                     }
-                    if comment.fork == "owner" { Text("UP 主") }
+                    if comment.fork == "owner" { Text("投稿者") }
                 }
                 .font(.footnote)
                 .foregroundStyle(metaColor)
@@ -180,7 +180,7 @@ struct SeriesView: View {
     var body: some View {
         List {
             if let lastPage {
-                Text("共 \(lastPage.totalCount) 个视频").font(.footnote).foregroundStyle(.secondary)
+                Text("全 \(lastPage.totalCount) 本").font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(entries) { entry in
                 NavigationLink(value: entry.video.id) {
@@ -208,7 +208,7 @@ struct SeriesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button { Task { await playAll() } } label: {
-                if isPreparing { ProgressView() } else { Label("连续播放", systemImage: "play.square.stack") }
+                if isPreparing { ProgressView() } else { Label("連続再生", systemImage: "play.square.stack") }
             }
             .disabled(entries.isEmpty || isPreparing)
         }

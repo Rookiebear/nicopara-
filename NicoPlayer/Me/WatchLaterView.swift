@@ -9,11 +9,11 @@ struct WatchLaterView: View {
     var body: some View {
         Group {
             if !account.isLoggedIn {
-                LoginRequiredView(feature: "稍后观看")
+                LoginRequiredView(feature: "あとで見る")
             } else {
                 List {
                     if store.loaded {
-                        Text("共 \(store.totalCount) 个，和 Niconico 账号同步")
+                        Text("\(store.totalCount) 件・ニコニコアカウントと同期")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -27,7 +27,7 @@ struct WatchLaterView: View {
                             }
                         }
                         .swipeActions {
-                            Button("移出", role: .destructive) {
+                            Button("削除", role: .destructive) {
                                 Task { await store.remove([item], account.client) }
                             }
                         }
@@ -37,7 +37,7 @@ struct WatchLaterView: View {
                     } else if store.isLoading && store.items.isEmpty {
                         HStack { Spacer(); ProgressView(); Spacer() }
                     } else if store.loaded && store.items.isEmpty {
-                        Text("稍后观看是空的。在视频页点「稍后观看」加入。").foregroundStyle(.secondary).font(.footnote)
+                        Text("あとで見るは空です。動画ページから追加できます。").foregroundStyle(.secondary).font(.footnote)
                     }
                 }
                 .listStyle(.plain)
@@ -45,7 +45,7 @@ struct WatchLaterView: View {
                 .task { await store.loadIfNeeded(account.client) }
             }
         }
-        .navigationTitle("稍后观看")
+        .navigationTitle("あとで見る")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -62,7 +62,7 @@ struct HistoryView: View {
     var body: some View {
         Group {
             if !account.isLoggedIn {
-                LoginRequiredView(feature: "历史观看")
+                LoginRequiredView(feature: "視聴履歴")
             } else {
                 List {
                     ForEach(items) { item in
@@ -70,7 +70,7 @@ struct HistoryView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 VideoRow(video: item.video)
                                 if let date = item.lastViewedAt {
-                                    Text("看过：\(date.formatted(.relative(presentation: .named)))")
+                                    Text("視聴：\(date.formatted(.relative(presentation: .named)))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -85,7 +85,7 @@ struct HistoryView: View {
                     } else if isLoading {
                         HStack { Spacer(); ProgressView(); Spacer() }
                     } else if loaded && items.isEmpty {
-                        Text("还没有观看记录").foregroundStyle(.secondary).font(.footnote)
+                        Text("視聴履歴はまだありません").foregroundStyle(.secondary).font(.footnote)
                     }
                 }
                 .listStyle(.plain)
@@ -93,7 +93,7 @@ struct HistoryView: View {
                 .task { if !loaded { await reload() } }
             }
         }
-        .navigationTitle("历史观看")
+        .navigationTitle("視聴履歴")
         .navigationBarTitleDisplayMode(.inline)
     }
 

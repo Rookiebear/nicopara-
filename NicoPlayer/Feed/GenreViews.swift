@@ -27,23 +27,23 @@ struct RankingView: View {
                     .id(selected.key)
             } else if let error {
                 ContentUnavailableView {
-                    Label("排行榜", systemImage: "crown")
+                    Label("ランキング", systemImage: "crown")
                 } description: {
                     Text(verbatim: error)
                 } actions: {
-                    Button("重试") { Task { await load() } }
+                    Button("再試行") { Task { await load() } }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Theme.background)
-        .navigationTitle("排行榜")
+        .navigationTitle("ランキング")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Picker("时间", selection: $term) {
+                    Picker("期間", selection: $term) {
                         ForEach(RankingTerm.allCases, id: \.self) { Text(verbatim: $0.label).tag($0) }
                     }
                 } label: {
@@ -66,7 +66,7 @@ struct RankingView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         ForEach(shown) { genre in
-                            UnderlineTab(title: genre.chineseName, isSelected: genre == selected) {
+                            UnderlineTab(title: genre.name, isSelected: genre == selected) {
                                 selectedKey = genre.key
                             }
                             .id(genre.key)
@@ -79,8 +79,8 @@ struct RankingView: View {
             }
             Divider().frame(height: 44)
             Menu {
-                Picker("选择分区", selection: Binding(get: { selected.key }, set: { selectedKey = $0 })) {
-                    ForEach(shown) { Label($0.chineseName, systemImage: $0.symbol).tag($0.key) }
+                Picker("ジャンルを選ぶ", selection: Binding(get: { selected.key }, set: { selectedKey = $0 })) {
+                    ForEach(shown) { Label($0.name, systemImage: $0.symbol).tag($0.key) }
                 }
             } label: {
                 Image(systemName: "chevron.down")
@@ -88,7 +88,7 @@ struct RankingView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
-            .accessibilityLabel("选择分区")
+            .accessibilityLabel("ジャンルを選ぶ")
         }
         .fixedSize(horizontal: false, vertical: true)
         .overlay(alignment: .bottom) { Theme.separator.frame(height: 1).allowsHitTesting(false) }
@@ -139,7 +139,7 @@ private struct GenreRankingView: View {
                     } else if isLoading {
                         ProgressView()
                     } else if lastPage != nil, videos.isEmpty {
-                        Text("这个时间范围里没有视频").foregroundStyle(Theme.secondaryText)
+                        Text("この期間の動画はありません").foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .font(.footnote)
@@ -159,7 +159,7 @@ private struct GenreRankingView: View {
     private var tagBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                FilterChip(title: L("全部"), isSelected: tag == nil) { tag = nil }
+                FilterChip(title: "すべて", isSelected: tag == nil) { tag = nil }
                 ForEach(genre.trendTags, id: \.self) { name in
                     FilterChip(title: name, isSelected: tag == name) { tag = name }
                 }
@@ -178,7 +178,7 @@ private struct GenreRankingView: View {
         }
         .foregroundStyle(Theme.rank(rank))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: String(format: L("第 %lld 名"), rank)))
+        .accessibilityLabel(Text(verbatim: "\(rank)位"))
     }
 
     private func reload() async {
@@ -213,49 +213,46 @@ private struct GenreRankingView: View {
 
 extension RankingTerm {
     /// The site's 毎時 / 24時間 / 週間 / 月間 / 全期間.
-    var label: String { L(chineseLabel) }
-
-    private var chineseLabel: String {
+    var label: String {
         switch self {
-        case .hour: "每小时"
-        case .day: "24小时"
-        case .week: "每周"
-        case .month: "每月"
-        case .total: "全部"
+        case .hour: "毎時"
+        case .day: "24時間"
+        case .week: "週間"
+        case .month: "月間"
+        case .total: "すべて"
         }
     }
 }
 
 extension RankingGenre {
-    /// Chinese name and SF Symbol by the site's label; unknown genres keep their own name.
-    private static let names: [String: (String, String)] = [
-        "総合": ("综合", "square.grid.2x2"),
-        "ゲーム": ("游戏", "gamecontroller"),
-        "アニメ": ("动画", "sparkles.tv"),
-        "ボカロ": ("VOCALOID", "music.mic"),
-        "音声合成実況・解説・劇場": ("合成音声实况・解说・剧场", "waveform"),
-        "エンタメ": ("娱乐", "theatermasks"),
-        "音楽": ("音乐", "music.note"),
-        "歌ってみた": ("翻唱", "mic"),
-        "踊ってみた": ("舞蹈", "figure.dance"),
-        "演奏してみた": ("演奏", "guitars"),
-        "解説・講座": ("解说・讲座", "graduationcap"),
-        "料理": ("料理", "fork.knife"),
-        "旅行・アウトドア": ("旅行・户外", "tent"),
-        "自然": ("自然", "leaf"),
-        "乗り物": ("交通工具", "car"),
-        "技術・工作": ("技术・手工", "hammer"),
-        "社会・政治・時事": ("社会・政治・时事", "newspaper"),
-        "MMD": ("MMD", "cube"),
-        "VTuber": ("VTuber", "person.crop.square"),
-        "ラジオ": ("电台", "radio"),
-        "スポーツ": ("体育", "sportscourt"),
-        "動物": ("动物", "pawprint"),
-        "その他": ("其他", "ellipsis.circle"),
-        "例のソレ": ("例のソレ", "eye.slash"),
+    /// サイトのジャンル名に付けるアイコン。知らないジャンルには共通のアイコンを使う。
+    private static let symbols: [String: String] = [
+        "総合": "square.grid.2x2",
+        "ゲーム": "gamecontroller",
+        "アニメ": "sparkles.tv",
+        "ボカロ": "music.mic",
+        "音声合成実況・解説・劇場": "waveform",
+        "エンタメ": "theatermasks",
+        "音楽": "music.note",
+        "歌ってみた": "mic",
+        "踊ってみた": "figure.dance",
+        "演奏してみた": "guitars",
+        "解説・講座": "graduationcap",
+        "料理": "fork.knife",
+        "旅行・アウトドア": "tent",
+        "自然": "leaf",
+        "乗り物": "car",
+        "技術・工作": "hammer",
+        "社会・政治・時事": "newspaper",
+        "MMD": "cube",
+        "VTuber": "person.crop.square",
+        "ラジオ": "radio",
+        "スポーツ": "sportscourt",
+        "動物": "pawprint",
+        "その他": "ellipsis.circle",
+        "例のソレ": "eye.slash",
     ]
 
-    /// Name in the app's language (Japanese shows the site's own name).
-    var chineseName: String { Self.names[label].map { L($0.0) } ?? label }
-    var symbol: String { Self.names[label]?.1 ?? (isImmoral ? "eye.slash" : "square.grid.2x2") }
+    var name: String { label }
+    var symbol: String { Self.symbols[label] ?? (isImmoral ? "eye.slash" : "square.grid.2x2") }
 }

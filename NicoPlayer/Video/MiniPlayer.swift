@@ -167,7 +167,7 @@ private struct MiniWindow: View {
             .onTapGesture(perform: expand)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: page.info?.title ?? ""))
-            .accessibilityHint("打开视频页")
+            .accessibilityHint("動画ページを開きます")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { expand() }
             .overlay(alignment: .top) { if !isExpanding { buttons } }
@@ -191,10 +191,10 @@ private struct MiniWindow: View {
     private var buttons: some View {
         HStack(spacing: 0) {
             Button { store.close() } label: { icon("xmark") }
-                .accessibilityLabel("关闭小窗")
+                .accessibilityLabel("小さいプレイヤーを閉じる")
             Spacer(minLength: 0)
             if let player = page.player {
-                let label: LocalizedStringKey = player.isPlaying ? "暂停" : "播放"
+                let label: LocalizedStringKey = player.isPlaying ? "一時停止" : "再生"
                 Button { player.togglePlay() } label: { icon(player.isPlaying ? "pause.fill" : "play.fill") }
                     .accessibilityLabel(label)
             }

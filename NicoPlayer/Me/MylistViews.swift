@@ -10,7 +10,7 @@ struct MyMylistsView: View {
     var body: some View {
         Group {
             if !account.isLoggedIn {
-                LoginRequiredView(feature: "我的列表").frame(maxHeight: .infinity)
+                LoginRequiredView(feature: "マイリスト").frame(maxHeight: .infinity)
             } else {
                 List {
                     ForEach(store.mylists) { mylist in
@@ -18,7 +18,7 @@ struct MyMylistsView: View {
                             .listRowBackground(Theme.background)
                     }
                     ListStatus(error: store.error, isLoading: store.isLoading && store.mylists.isEmpty,
-                               isEmpty: store.loaded && store.mylists.isEmpty, empty: "还没有我的列表")
+                               isEmpty: store.loaded && store.mylists.isEmpty, empty: "マイリストはまだありません")
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -26,13 +26,13 @@ struct MyMylistsView: View {
                 .task(id: account.client.userSession) { await store.loadIfNeeded(account.client) }
                 .toolbar {
                     Button { showingEditor = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("新建我的列表")
+                        .accessibilityLabel("マイリストを作成")
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .background(Theme.background)
-        .navigationTitle("我的列表")
+        .navigationTitle("マイリスト")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingEditor) { MylistEditor(mylist: Mylist(id: "")) { _ in } }
     }
@@ -57,8 +57,8 @@ struct MylistRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: mylist.name).font(.body).foregroundStyle(Theme.text).lineLimit(2)
                 HStack(spacing: 8) {
-                    Text("\(mylist.itemsCount) 个")
-                    Label(mylist.isPublic ? "公开" : "不公开", systemImage: mylist.isPublic ? "globe" : "lock.fill")
+                    Text("\(mylist.itemsCount)件")
+                    Label(mylist.isPublic ? "公開" : "非公開", systemImage: mylist.isPublic ? "globe" : "lock.fill")
                 }
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
@@ -103,7 +103,7 @@ struct MylistView: View {
                     Text(verbatim: mylist.description).font(.subheadline).foregroundStyle(Theme.text)
                 }
                 HStack(spacing: 8) {
-                    Text("\(mylist.itemsCount) 个")
+                    Text("\(mylist.itemsCount)件")
                     if let owner = mylist.ownerName { Text(verbatim: owner).lineLimit(1) }
                 }
                 .font(.footnote)
@@ -117,13 +117,13 @@ struct MylistView: View {
             ForEach(items) { item in
                 VideoListRow(video: item.video, memo: item.memo)
                     .swipeActions {
-                        if isOwn { Button("移出", role: .destructive) { remove(item) } }
+                        if isOwn { Button("削除", role: .destructive) { remove(item) } }
                     }
                     .onAppear {
                         if item.id == items.last?.id { Task { await loadNext() } }
                     }
             }
-            ListStatus(error: error, isLoading: isLoading, isEmpty: lastPage != nil && items.isEmpty, empty: "这个列表里没有视频")
+            ListStatus(error: error, isLoading: isLoading, isEmpty: lastPage != nil && items.isEmpty, empty: "このマイリストに動画はありません")
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -132,7 +132,7 @@ struct MylistView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isOwn {
-                Button("编辑") { showingEditor = true }.disabled(lastPage == nil)
+                Button("編集") { showingEditor = true }.disabled(lastPage == nil)
             }
         }
         .refreshable { await reload() }
@@ -153,7 +153,7 @@ struct MylistView: View {
                                 in: currentTab)
                 }
             } label: {
-                Label("连续播放", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 32)
+                Label("連続再生", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.borderedProminent)
             .tint(settings.accentFill)
@@ -164,7 +164,7 @@ struct MylistView: View {
                                  audioPreference: settings.defaultAudioQuality)
                 }
             } label: {
-                Label("听视频", systemImage: "headphones").frame(maxWidth: .infinity, minHeight: 32)
+                Label("音声で聴く", systemImage: "headphones").frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.bordered)
         }
@@ -175,7 +175,7 @@ struct MylistView: View {
 
     private var sortMenu: some View {
         Menu {
-            Picker("排序", selection: Binding(get: { sort ?? mylist.defaultSort }, set: { sort = $0 })) {
+            Picker("並び替え", selection: Binding(get: { sort ?? mylist.defaultSort }, set: { sort = $0 })) {
                 ForEach(MylistSort.all, id: \.self) { Text(verbatim: $0.label).tag($0) }
             }
         } label: {
@@ -282,24 +282,24 @@ struct MylistEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("名称", text: $draft.name)
-                    TextField("说明", text: $draft.description, axis: .vertical).lineLimit(3...8)
+                    TextField("名前", text: $draft.name)
+                    TextField("説明", text: $draft.description, axis: .vertical).lineLimit(3...8)
                 }
                 Section {
-                    Toggle("公开", isOn: $draft.isPublic)
-                    Picker("默认排序", selection: $draft.defaultSort) {
+                    Toggle("公開", isOn: $draft.isPublic)
+                    Picker("最初の並び順", selection: $draft.defaultSort) {
                         ForEach(MylistSort.all.filter(\.key.canBeDefault), id: \.self) { Text(verbatim: $0.label).tag($0) }
                     }
                 } footer: {
-                    Text("公开后，任何人都能看到这个列表。")
+                    Text("公開にすると、だれでもこのマイリストを見られます。")
                 }
                 if let error { Text(verbatim: error).font(.footnote).foregroundStyle(.red) }
             }
             .disabled(isSaving)
-            .navigationTitle(draft.id.isEmpty ? "新建我的列表" : "编辑我的列表")
+            .navigationTitle(draft.id.isEmpty ? "マイリストを作成" : "マイリストを編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }.disabled(name.isEmpty || isSaving)
                 }
@@ -341,7 +341,7 @@ struct AddToMylistSheet: View {
         NavigationStack {
             List {
                 Button { showingEditor = true } label: {
-                    Label("新建我的列表", systemImage: "plus").frame(minHeight: 44)
+                    Label("マイリストを作成", systemImage: "plus").frame(minHeight: 44)
                 }
                 if let error { Text(verbatim: error).font(.footnote).foregroundStyle(.red) }
                 ForEach(store.mylists) { mylist in
@@ -352,7 +352,7 @@ struct AddToMylistSheet: View {
                             if savingID == mylist.id {
                                 ProgressView()
                             } else if added.contains(mylist.id) {
-                                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("已添加")
+                                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("追加済み")
                             }
                         }
                         .contentShape(.rect)
@@ -361,13 +361,13 @@ struct AddToMylistSheet: View {
                     .disabled(savingID != nil || added.contains(mylist.id))
                 }
                 ListStatus(error: store.error, isLoading: store.isLoading && store.mylists.isEmpty,
-                           isEmpty: store.loaded && store.mylists.isEmpty, empty: "还没有我的列表")
+                           isEmpty: store.loaded && store.mylists.isEmpty, empty: "マイリストはまだありません")
             }
             .listStyle(.plain)
-            .navigationTitle("添加到我的列表")
+            .navigationTitle("マイリストに追加")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } }
             }
             .task { await store.loadIfNeeded(account.client) }
         }
@@ -405,7 +405,7 @@ struct ListStatus: View {
             } else if isLoading {
                 ProgressView()
             } else if isEmpty {
-                Text(verbatim: L(empty)).foregroundStyle(Theme.secondaryText)
+                Text(verbatim: empty).foregroundStyle(Theme.secondaryText)
             }
         }
         .font(.footnote)
@@ -420,17 +420,17 @@ extension MylistSort {
     var label: String {
         let descending = order == .desc
         let text = switch key {
-        case .addedAt: descending ? "添加从新到旧" : "添加从旧到新"
-        case .title: descending ? "标题降序" : "标题升序"
-        case .mylistComment: descending ? "备注降序" : "备注升序"
-        case .registeredAt: descending ? "投稿从新到旧" : "投稿从旧到新"
-        case .viewCount: descending ? "播放从多到少" : "播放从少到多"
-        case .lastCommentTime: descending ? "评论从新到旧" : "评论从旧到新"
-        case .commentCount: descending ? "评论数从多到少" : "评论数从少到多"
-        case .likeCount: descending ? "点赞从多到少" : "点赞从少到多"
-        case .mylistCount: descending ? "收藏从多到少" : "收藏从少到多"
-        case .duration: descending ? "时长从长到短" : "时长从短到长"
+        case .addedAt: descending ? "登録が新しい順" : "登録が古い順"
+        case .title: descending ? "タイトル降順" : "タイトル昇順"
+        case .mylistComment: descending ? "メモ降順" : "メモ昇順"
+        case .registeredAt: descending ? "投稿日時が新しい順" : "投稿日時が古い順"
+        case .viewCount: descending ? "再生数が多い順" : "再生数が少ない順"
+        case .lastCommentTime: descending ? "コメントが新しい順" : "コメントが古い順"
+        case .commentCount: descending ? "コメント数が多い順" : "コメント数が少ない順"
+        case .likeCount: descending ? "いいね！数が多い順" : "いいね！数が少ない順"
+        case .mylistCount: descending ? "マイリスト数が多い順" : "マイリスト数が少ない順"
+        case .duration: descending ? "再生時間が長い順" : "再生時間が短い順"
         }
-        return L(text)
+        return text
     }
 }

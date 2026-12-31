@@ -174,7 +174,7 @@ final class PlayerModel {
 
     /// Includes the last error-log entry (often an HTTP status) to make device reports useful.
     nonisolated private static func describeFailure(of item: AVPlayerItem) -> String {
-        var message = String(localized: "播放失败：\(item.error?.localizedDescription ?? String(localized: "未知错误"))")
+        var message = "再生に失敗しました：\(item.error?.localizedDescription ?? "不明なエラー")"
         if let event = item.errorLog()?.events.last {
             message += "\n[\(event.errorDomain) \(event.errorStatusCode)] \(event.errorComment ?? "")"
             if let uri = event.uri { message += "\n\(uri.prefix(80))" }

@@ -110,7 +110,7 @@ struct VideoPage: View {
                 if let message = page.loadError ?? page.playError {
                     VStack(spacing: 10) {
                         Text(message).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center)
-                        Button("重试") {
+                        Button("再試行") {
                             Task {
                                 if page.info == nil {
                                     await page.load(account.client, settings: settings, network: network, autoplay: true)
@@ -122,7 +122,7 @@ struct VideoPage: View {
                         .buttonStyle(.borderedProminent)
                         .tint(settings.accentFill)
                         if let next = step(1) {
-                            Button("下一个视频", action: next).buttonStyle(.bordered).tint(.white)
+                            Button("次の動画", action: next).buttonStyle(.bordered).tint(.white)
                         }
                     }
                     .padding()
@@ -273,7 +273,7 @@ struct VideoPage: View {
             VStack(spacing: 12) {
                 if let message = page.loadError ?? page.playError {
                     Text(verbatim: message).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center)
-                    if let next = step(1) { Button("下一个视频", action: next).buttonStyle(.bordered).tint(.white) }
+                    if let next = step(1) { Button("次の動画", action: next).buttonStyle(.bordered).tint(.white) }
                 } else {
                     ProgressView().tint(.white).controlSize(.large)
                 }
@@ -283,7 +283,7 @@ struct VideoPage: View {
                 Image(systemName: "chevron.left").font(.title3).foregroundStyle(.white)
                     .frame(width: 44, height: 44).contentShape(.rect)
             }
-            .accessibilityLabel("退出全屏")
+            .accessibilityLabel("全画面を終了")
         }
         .statusBarHidden()
     }

@@ -22,7 +22,7 @@ extension VideoID: Codable {
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         guard let id = VideoID(parsing: raw) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not a video ID: \(raw)"))
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "動画IDではありません：\(raw)"))
         }
         self = id
     }

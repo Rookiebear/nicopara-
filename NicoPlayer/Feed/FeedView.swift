@@ -6,7 +6,7 @@ struct HomeView: View {
     var body: some View {
         FeedView()
             .background(Theme.background)
-            .navigationTitle("首页")
+            .navigationTitle("ホーム")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(verbatim: "") }
@@ -20,7 +20,7 @@ struct HomeView: View {
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: Route.appSettings) { Image(systemName: "gearshape.fill") }
-                        .accessibilityLabel("应用设置")
+                        .accessibilityLabel("アプリ設定")
                 }
             }
     }
@@ -35,7 +35,7 @@ struct FeedView: View {
     var body: some View {
         ScrollView {
             if !account.isLoggedIn {
-                Text("未登录：显示的是通用推荐。登录后是你的个性化推荐。")
+                Text("未ログイン：一般のおすすめを表示中。ログインするとあなた向けのおすすめになります。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,7 +65,7 @@ struct FeedView: View {
         if let error = feed.error {
             VStack(spacing: 8) {
                 Text(error).foregroundStyle(.red).font(.footnote)
-                Button("重试") {
+                Button("再試行") {
                     Task {
                         if feed.videos.isEmpty {
                             await feed.refresh(account.client)
@@ -78,7 +78,7 @@ struct FeedView: View {
         } else if feed.isLoadingMore || feed.videos.isEmpty {
             ProgressView()
         } else if feed.reachedEnd {
-            Text("暂时没有更多推荐了，下拉刷新试试").font(.footnote).foregroundStyle(.secondary)
+            Text("今はこれ以上ありません。引っ張って更新してください").font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

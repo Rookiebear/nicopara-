@@ -21,9 +21,9 @@ final class ListenStore {
 
         var label: String {
             switch self {
-            case .loopAll: L("列表循环")
-            case .loopOne: L("单曲循环")
-            case .shuffle: L("随机播放")
+            case .loopAll: "リストをリピート"
+            case .loopOne: "1曲リピート"
+            case .shuffle: "シャッフル"
             }
         }
     }
