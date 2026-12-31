@@ -30,6 +30,12 @@ import Testing
         #expect(!page.hasNext)
     }
 
+    // 件数を付けると、サーバーが500を返すことがある。
+    @Test func listURLHasNoPageSize() {
+        #expect(NicoClient.mylistListURL(of: "me").absoluteString
+                == "https://nvapi.nicovideo.jp/v1/users/me/mylists?sampleItemCount=1")
+    }
+
     @Test func readsLinks() {
         #expect(Mylist.id(inLink: "https://www.nicovideo.jp/user/4/mylist/123?ref=x") == "123")
         #expect(Mylist.id(inLink: "https://www.nicovideo.jp/mylist/456") == "456")

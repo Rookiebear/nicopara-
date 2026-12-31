@@ -21,14 +21,7 @@ final class MylistStore {
         isLoading = true
         defer { isLoading = false }
         do {
-            var all: [Mylist] = []
-            for page in 1...10 {
-                let result = try await client.myMylists(page: page)
-                let known = Set(all.map(\.id))
-                all += result.mylists.filter { !known.contains($0.id) }
-                guard result.hasNext else { break }
-            }
-            mylists = all
+            mylists = try await client.myMylists().mylists
             loaded = true
             error = nil
         } catch {

@@ -1,5 +1,6 @@
 import NicoKit
 import SwiftUI
+import UIKit
 
 /// 動画の情報。題名といいね、件数、タグ、投稿者、操作の列、説明、シリーズ、関連動画の順に並べる。
 struct VideoInfoTab: View {
@@ -13,6 +14,8 @@ struct VideoInfoTab: View {
     @Environment(FollowStore.self) private var follow
     @State private var descriptionExpanded = false
     @State private var tagsExpanded = false
+    /// 開いている大百科の記事。
+    @State private var article: WebPageLink?
 
     var body: some View {
         ScrollView {
@@ -46,6 +49,7 @@ struct VideoInfoTab: View {
                 ProgressView().padding(40)
             }
         }
+        .sheet(item: $article) { SafariView(url: $0.url).ignoresSafeArea() }
     }
 
     // MARK: Parts
@@ -151,6 +155,7 @@ struct VideoInfoTab: View {
     }
 
     /// ふだんは1行にまとめ、「もっと見る」を押すとタグごとに検索できるチップになる。
+    /// どちらも長押しすると、大百科の記事を開ける。
     @ViewBuilder private func tags(_ tags: [String]) -> some View {
         if tagsExpanded {
             FlowLayout(spacing: 8) {
@@ -165,6 +170,10 @@ struct VideoInfoTab: View {
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("大百科で「\(tag)」を見る", systemImage: "book") { openArticle(tag) }
+                        Button("タグをコピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = tag }
+                    }
                 }
             }
         } else {
@@ -180,7 +189,18 @@ struct VideoInfoTab: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                Section("大百科を見る") {
+                    ForEach(tags, id: \.self) { tag in
+                        Button { openArticle(tag) } label: { Text(verbatim: tag) }
+                    }
+                }
+            }
         }
+    }
+
+    private func openArticle(_ tag: String) {
+        article = Nicopedia.articleURL(for: tag).map(WebPageLink.init)
     }
 
     /// The description, with its translation underneath (沉浸式翻译) when enabled.

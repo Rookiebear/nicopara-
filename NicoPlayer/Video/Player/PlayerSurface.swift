@@ -62,7 +62,8 @@ struct PlayerSurface: View {
     var body: some View {
         ZStack {
             Color.black
-            PlayerLayerView(model: model, autoPictureInPicture: settings.autoPictureInPicture)
+            PlayerLayerView(model: model, autoPictureInPicture: settings.autoPictureInPicture,
+                            pictureInPictureDanmaku: pictureInPictureDanmaku)
                 .scaleEffect(x: model.isMirrored ? -1 : 1)
             if settings.danmakuEnabled, !danmaku.isEmpty {
                 DanmakuOverlay(model: model, comments: danmaku, counts: danmakuCounts,
@@ -114,6 +115,11 @@ struct PlayerSurface: View {
         .onChange(of: model.isPlaying) { scheduleHide() }
         .onChange(of: showingDanmakuSettings) { scheduleHide() }
         .onAppear { scheduleHide() }
+        .alert("PiPを始められませんでした", isPresented: isShowingPictureInPictureFailure) {
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text(verbatim: model.pictureInPictureFailure ?? "")
+        }
         .sheet(isPresented: $showingDanmakuSettings) {
             NavigationStack {
                 DanmakuSettingsForm()
@@ -127,6 +133,17 @@ struct PlayerSurface: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+
+    private var isShowingPictureInPictureFailure: Binding<Bool> {
+        Binding(get: { model.pictureInPictureFailure != nil },
+                set: { if !$0 { model.pictureInPictureFailure = nil } })
+    }
+
+    private var pictureInPictureDanmaku: DanmakuContent? {
+        guard settings.pictureInPictureComments, settings.danmakuEnabled else { return nil }
+        return DanmakuContent(comments: danmaku, counts: danmakuCounts, translations: danmakuTranslations,
+                              settings: settings.danmaku)
     }
 
     // MARK: Controls

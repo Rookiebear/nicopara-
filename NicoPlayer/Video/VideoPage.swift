@@ -203,9 +203,9 @@ struct VideoPage: View {
             pull.translation = update.translation.height > 0 ? update.translation : .zero
         case .ended where update.translation.height > 100
             || (update.translation.height > 20 && update.velocity.height > 800):
-            // 左右どちらかへはっきり動かしたら、その側の隅へ。まっすぐ下なら前と同じ側へ。
+            // 左右どちらかへはっきり動かしたら、その側の隅へ。まっすぐ下なら前と同じ場所へ。
             let sideways = update.translation.width + update.velocity.width * 0.2
-            if abs(sideways) > 40 { mini.side = sideways < 0 ? .left : .right }
+            if abs(sideways) > 40 { mini.place(on: sideways < 0 ? .left : .right) }
             minimize()
         case .ended, .cancelled:
             withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { pull.translation = .zero }

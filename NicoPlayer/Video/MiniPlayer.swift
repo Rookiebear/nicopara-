@@ -9,8 +9,12 @@ final class MiniPlayerStore {
 
     private(set) var page: VideoPageModel?
     private(set) var queue: PlaybackQueue?
-    /// 小窓を寄せる側。動かすと変わり、次に小さくしたときも同じ側に出す。
-    var side: Side = .right
+    /// まだ動かしていないときに小窓を出す側。
+    private(set) var side: Side = .right
+    /// 動かしたあとの中心の位置。次に小さくしたときも同じ場所に出す。
+    var center: CGPoint?
+    /// 指で広げたり縮めたりしたあとの幅。
+    var width: CGFloat?
     /// 小さくし始めたときの映像の位置(画面全体の座標)。ここから隅へ動かす。
     @ObservationIgnored private(set) var entryFrame: CGRect?
 
@@ -20,6 +24,12 @@ final class MiniPlayerStore {
         entryFrame = frame
         self.page = page
         self.queue = queue
+    }
+
+    /// 左下か右下の隅に出すようにする。
+    func place(on side: Side) {
+        self.side = side
+        center = nil
     }
 
     /// 同じ動画のページを開いたとき、再生中のものを返して小窓を消す。
@@ -94,9 +104,10 @@ struct PulledContent: ViewModifier {
     }
 }
 
-/// 画面の左下か右下に浮かべる、小さい映像。コメントも流れる。押すと動画ページに戻る。
+/// アプリの中に浮かべる、小さい映像。コメントも流れる。押すと動画ページに戻る。
+/// 好きな場所へ動かせ、2本の指で大きさを変えられる。画面の外へ流すと消える。
 struct MiniPlayer: View {
-    /// 画面の幅に対する小窓の幅。公式アプリの画面写真から測った値。
+    /// 画面の幅に対する、最初の小窓の幅。公式アプリの画面写真から測った値。
     static let widthRatio: CGFloat = 0.74
 
     @Environment(MiniPlayerStore.self) private var store
@@ -134,11 +145,16 @@ private struct MiniWindow: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 隅から離れている間の位置。小さくなり始めと、元の大きさに戻るときだけ使う。
+    /// 置き場所から離れている間の位置。小さくなり始め、元の大きさに戻るとき、画面の外へ流すときに使う。
     @State private var detached: CGRect?
-    @State private var isExpanding = false
+    /// 元の大きさに戻るか、消える途中。この間は操作を受け付けない。
+    @State private var isLeaving = false
     @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.3)))
     private var dragged: CGSize = .zero
+    /// 2本の指で広げている間の倍率。
+    @GestureState private var pinch: CGFloat = 1
+    /// 最後に2本の指で大きさを変えた時刻。直後に指が動いても、消す操作とは扱わない。
+    @State private var pinchedAt = Date.distantPast
 
     init(page: VideoPageModel, area: CGSize, top: CGFloat, bottom: CGFloat, entry: CGRect?) {
         self.page = page
@@ -148,19 +164,34 @@ private struct MiniWindow: View {
         _detached = State(initialValue: entry)
     }
 
-    private var size: CGSize {
-        let width = min(area.width * MiniPlayer.widthRatio, 320)
-        return CGSize(width: width, height: width * 9 / 16)
+    private static let minWidth: CGFloat = 160
+    private static let margin: CGFloat = 8
+
+    private func limited(_ width: CGFloat) -> CGFloat {
+        min(max(width, Self.minWidth), max(Self.minWidth, area.width - Self.margin * 2))
     }
 
-    /// 隅に落ち着いたときの位置。
-    private var corner: CGRect {
-        CGRect(origin: CGPoint(x: store.side == .left ? 16 : area.width - 16 - size.width,
-                               y: area.height - bottom - size.height), size: size)
+    /// `width` の小窓を、中心が `center` に近く、画面と下部タブからはみ出さない位置に置く。
+    private func placed(width: CGFloat, center: CGPoint) -> CGRect {
+        let size = CGSize(width: width, height: width * 9 / 16)
+        let maxX = max(Self.margin, area.width - Self.margin - size.width)
+        let maxY = max(top, area.height - bottom - size.height)
+        return CGRect(origin: CGPoint(x: min(max(center.x - size.width / 2, Self.margin), maxX),
+                                      y: min(max(center.y - size.height / 2, top), maxY)), size: size)
+    }
+
+    /// 落ち着いたときの位置と大きさ。
+    private var resting: CGRect {
+        let width = limited(store.width ?? min(area.width * MiniPlayer.widthRatio, 320))
+        let corner = CGPoint(x: store.side == .left ? 0 : area.width, y: area.height)
+        return placed(width: width, center: store.center ?? corner)
     }
 
     var body: some View {
-        let frame = detached ?? corner
+        let resting = self.resting
+        let size = resting.size
+        let frame = detached ?? (pinch == 1 ? resting
+            : placed(width: limited(size.width * pinch), center: CGPoint(x: resting.midX, y: resting.midY)))
         // 大きさは変えずに拡大・縮小する。大きさを変えると、コメントの行がその都度入れ替わる。
         MiniPicture(page: page)
             .frame(width: size.width, height: size.height)
@@ -171,10 +202,10 @@ private struct MiniWindow: View {
             .accessibilityHint("動画ページを開きます")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { expand() }
-            .overlay(alignment: .top) { if !isExpanding { buttons } }
+            .overlay(alignment: .top) { if !isLeaving { buttons } }
             .clipShape(.rect(cornerRadius: 8))
             .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
-            .highPriorityGesture(move)
+            .highPriorityGesture(move.simultaneously(with: resize), including: isLeaving ? .none : .all)
             .scaleEffect(size.width > 0 ? frame.width / size.width : 1, anchor: .topLeading)
             .offset(x: frame.minX + dragged.width, y: frame.minY + dragged.height)
             .onAppear {
@@ -214,21 +245,65 @@ private struct MiniWindow: View {
             .contentShape(.rect)
     }
 
-    /// 動かして離すと、近いほうの隅に寄る。
+    /// 動かして離した場所に置く。勢いよく画面の外へ流すか、半分以上はみ出させて離すと消える。
     private var move: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($dragged) { value, dragged, _ in dragged = value.translation }
             .onEnded { value in
-                let middle = corner.midX + value.predictedEndTranslation.width
-                withAnimation(.spring(duration: 0.3)) { store.side = middle < area.width / 2 ? .left : .right }
+                let released = CGPoint(x: resting.midX + value.translation.width,
+                                       y: resting.midY + value.translation.height)
+                let landing = CGPoint(x: resting.midX + value.predictedEndTranslation.width,
+                                      y: resting.midY + value.predictedEndTranslation.height)
+                let wasPinching = Date.now.timeIntervalSince(pinchedAt) < 0.5
+                if wasPinching || CGRect(origin: .zero, size: area).contains(landing) {
+                    // 離したあとは、勢いの分だけ少し滑らせる。
+                    withAnimation(.spring(duration: 0.3)) {
+                        store.center = CGPoint(x: released.x + (landing.x - released.x) * 0.3,
+                                               y: released.y + (landing.y - released.y) * 0.3)
+                    }
+                } else {
+                    flingAway(toward: landing)
+                }
             }
+    }
+
+    private var resize: some Gesture {
+        MagnifyGesture(minimumScaleDelta: 0.02)
+            .updating($pinch) { value, pinch, _ in pinch = value.magnification }
+            .onChanged { _ in pinchedAt = .now }
+            .onEnded { value in
+                pinchedAt = .now
+                let old = resting
+                let changed = placed(width: limited(old.width * value.magnification),
+                                     center: CGPoint(x: old.midX, y: old.midY))
+                store.width = changed.width
+                store.center = CGPoint(x: changed.midX, y: changed.midY)
+            }
+    }
+
+    /// 流した向きのまま画面の外まで動かしてから、再生を止めて消す。
+    private func flingAway(toward landing: CGPoint) {
+        guard !isLeaving else { return }
+        isLeaving = true
+        let start = resting
+        // 向きを保ったまま、小窓が完全に隠れる距離まで伸ばす。
+        let direction = CGSize(width: landing.x - start.midX, height: landing.y - start.midY)
+        let length = max(hypot(direction.width, direction.height), 1)
+        let distance = hypot(area.width, area.height)
+        withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.3)) {
+            detached = start.offsetBy(dx: direction.width / length * distance, dy: direction.height / length * distance)
+        } completion: {
+            // 流している間に連続再生で次へ進んでいても、まとめて止める。
+            store.center = nil
+            store.close()
+        }
     }
 
     /// 元の大きさに広げてから、動画ページを開く。小窓は、ページが動画を受け取ったときに消える。
     private func expand() {
         // 読み込みの途中でページに引き継ぐと取り消されるので、終わるまで待ってもらう。
-        guard !isExpanding, page.player != nil || page.loadError != nil || page.playError != nil else { return }
-        isExpanding = true
+        guard !isLeaving, page.player != nil || page.loadError != nil || page.playError != nil else { return }
+        isLeaving = true
         guard !reduceMotion else { return open() }
         withAnimation(.spring(duration: 0.3)) {
             detached = CGRect(x: 0, y: top, width: area.width, height: area.width * 9 / 16)
@@ -259,20 +334,25 @@ private struct MiniPicture: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
 
+    private var danmaku: DanmakuContent? {
+        guard settings.danmakuEnabled else { return nil }
+        let shown = page.danmaku(settings)
+        return DanmakuContent(comments: shown.comments, counts: shown.counts,
+                              translations: page.danmakuTranslations(settings, translator), settings: settings.danmaku)
+    }
+
     var body: some View {
         ZStack {
             Color.black
             if let player = page.player {
-                PlayerLayerView(model: player, autoPictureInPicture: settings.autoPictureInPicture)
+                let danmaku = self.danmaku
+                PlayerLayerView(model: player, autoPictureInPicture: settings.autoPictureInPicture,
+                                pictureInPictureDanmaku: settings.pictureInPictureComments ? danmaku : nil)
                     .scaleEffect(x: player.isMirrored ? -1 : 1)
                     .allowsHitTesting(false)
-                if settings.danmakuEnabled {
-                    let danmaku = page.danmaku(settings)
-                    if !danmaku.comments.isEmpty {
-                        DanmakuOverlay(model: player, comments: danmaku.comments, counts: danmaku.counts,
-                                       translations: page.danmakuTranslations(settings, translator),
-                                       settings: settings.danmaku)
-                    }
+                if let danmaku, !danmaku.comments.isEmpty {
+                    DanmakuOverlay(model: player, comments: danmaku.comments, counts: danmaku.counts,
+                                   translations: danmaku.translations, settings: danmaku.settings)
                 }
                 if player.isBuffering { ProgressView().tint(.white) }
             } else if let message = page.loadError ?? page.playError {

@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import Observation
+import UIKit
 
 /// Playback state for one video, shared by the inline and the fullscreen player so switching
 /// between them keeps playing without a hitch.
@@ -24,6 +25,13 @@ final class PlayerModel {
     /// Picture in picture, once the inline picture layer exists.
     private(set) var isPictureInPicturePossible = false
     @ObservationIgnored private var pictureInPicture: AVPictureInPictureController?
+    /// コメント付きPiP。設定がオンのときだけ作り、標準のPiPの代わりに使う。
+    @ObservationIgnored private var commentPictureInPicture: CommentPictureInPicture?
+    @ObservationIgnored private var pictureInPictureDanmaku: DanmakuContent?
+    /// 映像をコメント付きPiPに渡している間は、元の画面に戻さない。
+    var isPictureLent: Bool { commentPictureInPicture?.isActive == true }
+    /// PiPを始められなかった理由。再生は続いているので、`failure` とは分ける。
+    var pictureInPictureFailure: String?
     /// Picture layers currently on screen, most recent last.
     @ObservationIgnored private var layers: [AVPlayerLayer] = []
     @ObservationIgnored private var startsPictureInPictureAutomatically = true
@@ -87,7 +95,9 @@ final class PlayerModel {
     }
 
     /// Hooks picture in picture to the on-screen picture layer.
-    func attach(_ layer: AVPlayerLayer, startsAutomatically: Bool) {
+    /// `danmaku` があれば、コメント付きPiPを使う。
+    func attach(_ layer: AVPlayerLayer, startsAutomatically: Bool, danmaku: DanmakuContent? = nil) {
+        pictureInPictureDanmaku = danmaku
         startsPictureInPictureAutomatically = startsAutomatically
         if !layers.contains(where: { $0 === layer }) { layers.append(layer) }
         usePictureInPicture(with: layers.last)
@@ -100,9 +110,22 @@ final class PlayerModel {
     }
 
     private func usePictureInPicture(with layer: AVPlayerLayer?) {
+        let danmaku = pictureInPictureDanmaku
+        if commentPictureInPicture != nil, danmaku == nil || commentPictureInPicture?.sourceLayer !== layer {
+            commentPictureInPicture?.close()
+            commentPictureInPicture = nil
+        }
         guard AVPictureInPictureController.isPictureInPictureSupported(), let layer else {
             pictureInPicture = nil
             isPictureInPicturePossible = false
+            return
+        }
+        if let danmaku, let view = layer.delegate as? UIView {
+            pictureInPicture = nil
+            let comments = commentPictureInPicture ?? makeCommentPictureInPicture(view, layer)
+            comments.update(danmaku, isMirrored: isMirrored)
+            comments.startsAutomatically = startsPictureInPictureAutomatically && isPlaying
+            isPictureInPicturePossible = true
             return
         }
         if pictureInPicture?.playerLayer !== layer {
@@ -112,7 +135,18 @@ final class PlayerModel {
         isPictureInPicturePossible = pictureInPicture != nil
     }
 
+    private func makeCommentPictureInPicture(_ view: UIView, _ layer: AVPlayerLayer) -> CommentPictureInPicture {
+        let created = CommentPictureInPicture(player: player, sourceView: view, sourceLayer: layer)
+        created.onFailure = { [weak self] message in self?.pictureInPictureFailure = message }
+        commentPictureInPicture = created
+        return created
+    }
+
     func togglePictureInPicture() {
+        if let commentPictureInPicture {
+            commentPictureInPicture.toggle()
+            return
+        }
         guard let pictureInPicture else { return }
         if pictureInPicture.isPictureInPictureActive {
             pictureInPicture.stopPictureInPicture()
@@ -178,6 +212,7 @@ final class PlayerModel {
 
     private func update(_ status: AVPlayer.TimeControlStatus) {
         isPlaying = status != .paused
+        commentPictureInPicture?.startsAutomatically = startsPictureInPictureAutomatically && isPlaying
         isBuffering = status == .waitingToPlayAtSpecifiedRate
         if status == .paused {
             isBoosted = false

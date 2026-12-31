@@ -88,6 +88,7 @@ enum Route: Hashable {
     case localList
     case following
     case mylists
+    case uploads
     case mylist(Mylist, isOwn: Bool)
     case series(SeriesRef, current: VideoID?)
     case accountSettings
@@ -152,6 +153,7 @@ extension View {
                 case .localList: LocalListView()
                 case .following: FollowingListView()
                 case .mylists: MyMylistsView()
+                case .uploads: UploadsView()
                 case .mylist(let mylist, let isOwn): MylistView(mylist: mylist, isOwn: isOwn)
                 case .series(let series, let current): SeriesView(series: series, current: current)
                 case .accountSettings: AccountSettingsView()

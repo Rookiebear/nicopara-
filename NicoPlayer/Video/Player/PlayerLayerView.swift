@@ -7,6 +7,8 @@ import UIKit
 struct PlayerLayerView: UIViewRepresentable {
     let model: PlayerModel
     var autoPictureInPicture = true
+    /// PiPの小窓にも出すコメント。nilなら標準のPiP。
+    var pictureInPictureDanmaku: DanmakuContent?
 
     final class LayerView: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
@@ -17,14 +19,14 @@ struct PlayerLayerView: UIViewRepresentable {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.videoGravity = .resizeAspect
-        view.playerLayer.player = model.player
-        model.attach(view.playerLayer, startsAutomatically: autoPictureInPicture)
+        if !model.isPictureLent { view.playerLayer.player = model.player }
+        model.attach(view.playerLayer, startsAutomatically: autoPictureInPicture, danmaku: pictureInPictureDanmaku)
         return view
     }
 
     func updateUIView(_ view: LayerView, context: Context) {
-        if view.playerLayer.player !== model.player { view.playerLayer.player = model.player }
-        model.attach(view.playerLayer, startsAutomatically: autoPictureInPicture)
+        if view.playerLayer.player !== model.player, !model.isPictureLent { view.playerLayer.player = model.player }
+        model.attach(view.playerLayer, startsAutomatically: autoPictureInPicture, danmaku: pictureInPictureDanmaku)
     }
 
     func makeCoordinator() -> PlayerModel { model }

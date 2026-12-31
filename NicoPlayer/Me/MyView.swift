@@ -25,6 +25,8 @@ struct MyView: View {
             groupDivider
 
             if store.isLoggedIn {
+                row("投稿動画", icon: "video", route: .uploads)
+                groupDivider
                 row("フォロー中", icon: "person.2", route: .following)
                 groupDivider
                 row("アカウント設定", icon: "person.text.rectangle", route: .accountSettings)

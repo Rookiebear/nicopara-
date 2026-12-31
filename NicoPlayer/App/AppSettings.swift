@@ -40,6 +40,8 @@ final class AppSettings {
     var loopPlayback: Bool { didSet { save(loopPlayback, "loopPlayback") } }
     var autoplayNext: Bool { didSet { save(autoplayNext, "autoplayNext") } }
     var autoPictureInPicture: Bool { didSet { save(autoPictureInPicture, "autoPictureInPicture") } }
+    /// PiPの小窓にもコメントを流す。
+    var pictureInPictureComments: Bool { didSet { save(pictureInPictureComments, "pictureInPictureComments") } }
     /// "auto", or a height like "720".
     var defaultVideoQuality: String { didSet { save(defaultVideoQuality, "defaultVideoQuality") } }
     /// モバイル通信のときだけ、いちばん低い画質で始める。
@@ -73,6 +75,7 @@ final class AppSettings {
             "hideFixed": false, "hideScrolling": false, "hideEasy": false, "hideOwner": false,
             "mergeDuplicates": false, "countDuplicates": true, "ngLevel": "medium", "syncAccountNG": true,
             "autoplay": true, "boostRate": 2.0, "loopPlayback": false, "autoplayNext": false, "autoPictureInPicture": true,
+            "pictureInPictureComments": false,
             "savesCellularData": false, "miniPlayer": true, "followNotifications": false,
             "defaultVideoQuality": "auto", "defaultAudioQuality": "auto",
             "translationEnabled": false, "translationTarget": "ja",
@@ -100,6 +103,7 @@ final class AppSettings {
         loopPlayback = defaults.bool(forKey: "loopPlayback")
         autoplayNext = defaults.bool(forKey: "autoplayNext")
         autoPictureInPicture = defaults.bool(forKey: "autoPictureInPicture")
+        pictureInPictureComments = defaults.bool(forKey: "pictureInPictureComments")
         savesCellularData = defaults.bool(forKey: "savesCellularData")
         followNotifications = defaults.bool(forKey: "followNotifications")
         miniPlayer = defaults.bool(forKey: "miniPlayer")

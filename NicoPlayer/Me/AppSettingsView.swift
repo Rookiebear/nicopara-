@@ -28,6 +28,12 @@ struct AppSettingsView: View {
                 Toggle("次の動画を自動再生", isOn: $settings.autoplayNext)
                 Toggle("ループ再生", isOn: $settings.loopPlayback)
                 Toggle("ホームに戻るとピクチャ・イン・ピクチャ", isOn: $settings.autoPictureInPicture)
+                Toggle("PiPにコメントを表示", isOn: $settings.pictureInPictureComments)
+                if settings.pictureInPictureComments {
+                    Text("このPiPの小窓には、再生・停止ボタンが出ません。止めるときはアプリに戻ってください。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle("動画ページを閉じても小さく再生", isOn: $settings.miniPlayer)
                 Toggle("モバイル通信では低画質にする", isOn: $settings.savesCellularData)
                 Picker("長押し倍速", selection: $settings.boostRate) {

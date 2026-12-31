@@ -141,25 +141,19 @@ extension Mylist {
 extension NicoClient {
     private static let mylistsURL = "https://nvapi.nicovideo.jp/v1/users/me/mylists"
 
-    /// 自分のマイリストの一覧。
-    public func myMylists(page: Int = 1, pageSize: Int = 100) async throws -> MylistsPage {
-        try await mylists(URLComponents(string: Self.mylistsURL)!, page: page, pageSize: pageSize)
+    /// 自分のマイリストの一覧。件数を指定しなければ、すべて返る(公式サイトと同じ呼び方)。
+    /// 51件以上を指定すると、サーバーが500のエラーを返す。
+    public func myMylists() async throws -> MylistsPage {
+        try await getNVAPI(Self.mylistListURL(of: "me")) { try MylistsPage.parse($0) }
     }
 
     /// 公開されている、ほかのユーザーのマイリストの一覧。
-    public func userMylists(_ userID: String, page: Int = 1, pageSize: Int = 100) async throws -> MylistsPage {
-        try await mylists(URLComponents(string: "https://nvapi.nicovideo.jp/v1/users/\(userID)/mylists")!,
-                          page: page, pageSize: pageSize)
+    public func userMylists(_ userID: String) async throws -> MylistsPage {
+        try await getNVAPI(Self.mylistListURL(of: userID)) { try MylistsPage.parse($0) }
     }
 
-    private func mylists(_ url: URLComponents, page: Int, pageSize: Int) async throws -> MylistsPage {
-        var components = url
-        components.queryItems = [
-            .init(name: "sampleItemCount", value: "1"),
-            .init(name: "pageSize", value: String(pageSize)),
-            .init(name: "page", value: String(page)),
-        ]
-        return try await getNVAPI(components.url!) { try MylistsPage.parse($0) }
+    static func mylistListURL(of userID: String) -> URL {
+        URL(string: "https://nvapi.nicovideo.jp/v1/users/\(userID)/mylists?sampleItemCount=1")!
     }
 
     /// マイリストの中身。`isOwn` なら自分のもの(非公開を含む)、そうでなければ公開のものを読む。

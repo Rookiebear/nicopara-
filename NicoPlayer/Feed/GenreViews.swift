@@ -23,8 +23,7 @@ struct RankingView: View {
         VStack(spacing: 0) {
             if let selected {
                 genreBar(selected)
-                GenreRankingView(genre: selected, term: term)
-                    .id(selected.key)
+                pages(selected)
             } else if let error {
                 ContentUnavailableView {
                     Label("ランキング", systemImage: "crown")
@@ -60,6 +59,21 @@ struct RankingView: View {
         }
     }
 
+    /// ジャンルごとのページ。横になぞると隣のジャンルへ移る。
+    private func pages(_ selected: RankingGenre) -> some View {
+        GeometryReader { geometry in
+            TabView(selection: Binding(get: { selected.key }, set: { selectedKey = $0 })) {
+                ForEach(shown) { genre in
+                    // 一覧は下部タブの裏まで伸ばし、最後の動画が隠れない分だけ下を空ける。
+                    GenreRankingView(genre: genre, term: term, bottomMargin: geometry.safeAreaInsets.bottom)
+                        .tag(genre.key)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+    }
+
     private func genreBar(_ selected: RankingGenre) -> some View {
         HStack(spacing: 0) {
             ScrollViewReader { proxy in
@@ -75,7 +89,9 @@ struct RankingView: View {
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .onAppear { proxy.scrollTo(selected.key, anchor: .center) }
-                .onChange(of: selected.key) { proxy.scrollTo(selected.key, anchor: .center) }
+                .onChange(of: selected.key) {
+                    withAnimation { proxy.scrollTo(selected.key, anchor: .center) }
+                }
             }
             Divider().frame(height: 44)
             Menu {
@@ -110,6 +126,7 @@ struct RankingView: View {
 private struct GenreRankingView: View {
     let genre: RankingGenre
     let term: RankingTerm
+    let bottomMargin: CGFloat
 
     @Environment(AccountStore.self) private var account
     @State private var tag: String?
@@ -149,6 +166,7 @@ private struct GenreRankingView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 16)
         }
+        .contentMargins(.bottom, bottomMargin, for: .scrollContent)
         .refreshable { await reload() }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !genre.trendTags.isEmpty { tagBar }
@@ -192,6 +210,11 @@ private struct GenreRankingView: View {
             lastPage = page
             error = nil
         } catch {
+            // 読み込みの途中で隣のジャンルへ移ったときは、戻ったときに読み直す。
+            if Task.isCancelled {
+                loadedKey = nil
+                return
+            }
             self.error = error.localizedDescription
         }
     }
