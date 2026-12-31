@@ -2,7 +2,7 @@ import NicoKit
 import SwiftUI
 
 /// 動画ページ。上に映像を固定し、下は1枚の縦スクロールにする。コメントの一覧は、映像を
-/// 見せたまま、下から出るシートで開く。
+/// 見せたまま、下から出るシートで開く。動画の詳細も同じ形で開く。
 ///
 /// Fullscreen is a separate landscape screen sharing the same player, shown without the
 /// slide-up animation so switching is quick.
@@ -20,6 +20,7 @@ struct VideoPage: View {
     @State private var page: VideoPageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingComments = false
+    @State private var showingDetails = false
     @State private var isFullscreen = false
     @State private var pull = PullToMinimize()
 
@@ -36,12 +37,17 @@ struct VideoPage: View {
             // 引っ張ったとき、下の内容より手前に映像を出す。
             playerArea.zIndex(1)
             ZStack {
-                VideoInfoTab(page: page, onShowComments: { setComments(visible: true) }, onGoHome: goHome)
+                VideoInfoTab(page: page, onShowComments: { setComments(visible: true) },
+                             onShowDetails: { setDetails(visible: true) }, onGoHome: goHome)
                     .id(page.id)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if let queue { NextVideoBar(queue: queue, current: page.id, onSelect: { move(to: $0) }) }
                     }
-                    .accessibilityHidden(showingComments)
+                    .accessibilityHidden(showingComments || showingDetails)
+                if showingDetails {
+                    VideoDetailPanel(page: page, onClose: { setDetails(visible: false) })
+                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
+                }
                 if showingComments {
                     CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
                         page.player?.seek(to: seconds)
@@ -263,6 +269,7 @@ struct VideoPage: View {
 
     private func move(to id: VideoID) {
         page.player?.pause()
+        showingDetails = false
         page = VideoPageModel(id: id)
     }
 
@@ -307,6 +314,10 @@ struct VideoPage: View {
         var loaded: Bool
         var enabled: Bool
         var target: String
+    }
+
+    private func setDetails(visible: Bool) {
+        withAnimation(.easeOut(duration: 0.25)) { showingDetails = visible }
     }
 
     private func setComments(visible: Bool) {

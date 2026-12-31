@@ -122,6 +122,43 @@ struct RankingView: View {
     }
 }
 
+/// 動画の詳細から開く、1つのジャンルだけのランキング。
+struct GenreRankingPage: View {
+    let key: String?
+    let label: String
+
+    @Environment(AccountStore.self) private var account
+    @AppStorage("rankingTerm") private var term = RankingTerm.day
+    @State private var genre: RankingGenre?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let genre {
+                GenreRankingView(genre: genre, term: term, bottomMargin: 0)
+            } else if let error {
+                ContentUnavailableView("ランキングを開けませんでした", systemImage: "crown", description: Text(verbatim: error))
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Theme.background)
+        .navigationTitle(Text(verbatim: "\(label)ランキング"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if genre == nil { await load() } }
+    }
+
+    private func load() async {
+        do {
+            let genres = try await account.client.rankingGenres().filter { account.isLoggedIn || !$0.isImmoral }
+            genre = genres.first { $0.key == key } ?? genres.first { $0.label == label }
+            error = genre == nil ? "「\(label)」のランキングはありません。" : nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// 1つのジャンルのランキング。
 private struct GenreRankingView: View {
     let genre: RankingGenre

@@ -91,6 +91,8 @@ enum Route: Hashable {
     case uploads
     case mylist(Mylist, isOwn: Bool)
     case series(SeriesRef, current: VideoID?)
+    /// 1つのジャンルのランキング。キーが分からなければ名前で探す。
+    case genreRanking(key: String?, label: String)
     case accountSettings
     case appSettings
 }
@@ -168,6 +170,7 @@ extension View {
                 case .uploads: UploadsView()
                 case .mylist(let mylist, let isOwn): MylistView(mylist: mylist, isOwn: isOwn)
                 case .series(let series, let current): SeriesView(series: series, current: current)
+                case .genreRanking(let key, let label): GenreRankingPage(key: key, label: label)
                 case .accountSettings: AccountSettingsView()
                 case .appSettings: AppSettingsView()
                 }

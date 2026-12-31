@@ -67,7 +67,19 @@ public struct VideoInfo: Sendable, Equatable {
     /// The series this video belongs to, when the watch data says so (not sent to guests).
     public var series: SeriesRef?
 
+    /// 今、どのジャンルのランキングで何位か。圏外ならnil。
+    public var ranking: Rank?
+
+    public struct Rank: Sendable, Equatable {
+        /// ランキングのジャンルのキー(``RankingGenre/key`` と同じもの)。
+        public var genreKey: String
+        public var label: String
+        public var rank: Int
+    }
+
     public var descriptionText: String { HTMLText.plain(descriptionHTML) }
+    /// リンクの行き先を残した説明文。
+    public var descriptionParts: [LinkedText] { HTMLText.linked(descriptionHTML) }
 }
 
 /// The comment server and the opaque values it wants back (`comment.nvComment`).
@@ -154,7 +166,8 @@ extension VideoInfo {
             threadID: api.comment?.value?.threads?.value?.first { $0.isDefaultPostTarget == true }?.id.value,
             isLiked: video.viewer?.value?.like?.isLiked,
             isFollowingUploader: api.owner?.viewer?.value?.isFollowing,
-            series: api.series?.value.map { SeriesRef(id: $0.id.value, title: $0.title) }
+            series: api.series?.value.map { SeriesRef(id: $0.id.value, title: $0.title) },
+            ranking: api.ranking?.value?.teiban.map { Rank(genreKey: $0.featuredKey, label: $0.label, rank: $0.rank) }
         )
     }
 }
@@ -180,6 +193,16 @@ private struct WatchResponse: Decodable {
         // Extras: a surprise in their shape must not stop the video from loading.
         var comment: Lenient<Comment>?
         var series: Lenient<Series>?
+        var ranking: Lenient<Ranking>?
+    }
+
+    struct Ranking: Decodable {
+        struct Teiban: Decodable {
+            var featuredKey: String
+            var label: String
+            var rank: Int
+        }
+        var teiban: Teiban?
     }
 
     struct Video: Decodable {

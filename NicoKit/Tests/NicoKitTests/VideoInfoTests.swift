@@ -33,6 +33,17 @@ private func fixture(_ name: String) throws -> Data {
         #expect(info.watchTrackID == "AAAAAAAAAA_1793339404000")
     }
 
+    // 順位の形は、実際の応答(2026-12-31)で確かめたもの。
+    @Test func parsesRanking() throws {
+        #expect(try VideoInfo.parse(watchResponse: fixture("watch-sm9")).ranking == nil)
+        var root = try #require(JSONSerialization.jsonObject(with: fixture("watch-sm9")) as? [String: Any])
+        var data = try #require(root["data"] as? [String: Any])
+        data["ranking"] = ["teiban": ["featuredKey": "4w3p65pf", "label": "スポーツ", "rank": 353] as [String: Any]]
+        root["data"] = data
+        let info = try VideoInfo.parse(watchResponse: JSONSerialization.data(withJSONObject: root))
+        #expect(info.ranking == .init(genreKey: "4w3p65pf", label: "スポーツ", rank: 353))
+    }
+
     @Test func reportsDeletedVideo() throws {
         #expect(throws: NicoError.api(errorCode: "FORBIDDEN", reasonCode: "ADMINISTRATOR_DELETE_VIDEO")) {
             try VideoInfo.parse(watchResponse: fixture("watch-sm1-deleted"))
