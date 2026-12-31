@@ -37,31 +37,7 @@ struct VideoPage: View {
             // 引っ張ったとき、下の内容より手前に映像を出す。
             // キーボードが出て下が狭くなっても、映像は縮めない。
             playerArea.zIndex(1).layoutPriority(1)
-            ZStack {
-                VideoInfoTab(page: page, onShowDetails: { setDetails(visible: true) }, onGoHome: goHome)
-                    .id(page.id)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if let queue { NextVideoBar(queue: queue, current: page.id, onSelect: { move(to: $0) }) }
-                    }
-                    .accessibilityHidden(showingComments || showingDetails)
-                if showingDetails {
-                    VideoDetailPanel(page: page, onClose: { setDetails(visible: false) })
-                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
-                }
-                if showingComments {
-                    CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
-                        page.player?.seek(to: seconds)
-                        page.player?.play()
-                    }, onClose: { setComments(visible: false) })
-                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                CommentComposer(page: page, onShowComments: { setComments(visible: !showingComments) })
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .clipped()
-            .modifier(PulledContent(pull: pull))
+            lowerArea.modifier(PulledContent(pull: pull))
         }
         .background(Theme.background)
         .onAppear { router.noteVideo(in: currentTab) }
@@ -100,6 +76,34 @@ struct VideoPage: View {
                 fullscreenPlaceholder
             }
         }
+    }
+
+    /// 映像の下。情報と、その上に重ねる詳細やコメント一覧、下端の入力欄。
+    private var lowerArea: some View {
+        ZStack {
+            VideoInfoTab(page: page, onShowDetails: { setDetails(visible: true) }, onGoHome: goHome)
+                .id(page.id)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let queue { NextVideoBar(queue: queue, current: page.id, onSelect: { move(to: $0) }) }
+                }
+                .accessibilityHidden(showingComments || showingDetails)
+            if showingDetails {
+                VideoDetailPanel(page: page, onClose: { setDetails(visible: false) })
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
+            }
+            if showingComments {
+                CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
+                    page.player?.seek(to: seconds)
+                    page.player?.play()
+                }, onClose: { setComments(visible: false) })
+                .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            CommentComposer(page: page, onShowComments: { setComments(visible: !showingComments) })
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .clipped()
     }
 
     // MARK: Player

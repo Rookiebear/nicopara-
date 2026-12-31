@@ -14,7 +14,8 @@ private func fixture(_ name: String) throws -> Data {
     private let server = URL(string: "https://public.nvcomment.nicovideo.jp")!
 
     private func json(_ request: URLRequest) throws -> NSDictionary {
-        try #require(JSONSerialization.jsonObject(with: #require(request.httpBody)) as? NSDictionary)
+        let body = try #require(request.httpBody)
+        return try #require(JSONSerialization.jsonObject(with: body) as? NSDictionary)
     }
 
     @Test func findsPostTarget() throws {
