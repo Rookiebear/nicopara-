@@ -103,54 +103,12 @@ struct VideoPage: View {
                     danmakuTranslations: overlayTranslations,
                     quality: qualityOptions,
                     onBack: close,
-                    onPull: settings.miniPlayer ? pulled : nil,
+                    onPull: onPull,
                     onPrevious: step(-1), onNext: step(1),
                     onToggleFullscreen: toggleFullscreen
                 )
             } else {
-                Color.black
-                CoverImage(url: page.info?.thumbnailURL)
-                if let message = page.loadError ?? page.playError {
-                    VStack(spacing: 10) {
-                        Text(message).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center)
-                        Button("再試行") {
-                            Task {
-                                if page.info == nil {
-                                    await page.load(account.client, settings: settings, network: network, progress: progress, autoplay: true)
-                                } else {
-                                    await page.startPlayback(account.client)
-                                }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(settings.accentFill)
-                        if let next = step(1) {
-                            Button("次の動画", action: next).buttonStyle(.bordered).tint(.white)
-                        }
-                    }
-                    .padding()
-                    .background(.black.opacity(0.6), in: .rect(cornerRadius: 10))
-                } else if page.info != nil, !page.isStarting, !settings.autoplay {
-                    Button {
-                        Task { await page.startPlayback(account.client) }
-                    } label: {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 28))
-                            .foregroundStyle(.white)
-                            .padding(22)
-                            .background(.black.opacity(0.5), in: .circle)
-                    }
-                } else {
-                    ProgressView().tint(.white).controlSize(.large)
-                }
-                VStack {
-                    HStack {
-                        PlayerCloseButton(action: close)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 4)
-                    Spacer()
-                }
+                playerPlaceholder
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
@@ -161,6 +119,59 @@ struct VideoPage: View {
             }
         }
         .modifier(PulledPicture(pull: pull))
+    }
+
+    /// 再生が始まるまでと、再生できなかったときの表示。
+    @ViewBuilder private var playerPlaceholder: some View {
+        Color.black
+        CoverImage(url: page.info?.thumbnailURL)
+        if let message = page.loadError ?? page.playError {
+            VStack(spacing: 10) {
+                Text(message).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center)
+                Button("再試行") {
+                    Task {
+                        if page.info == nil {
+                            await page.load(account.client, settings: settings, network: network, progress: progress, autoplay: true)
+                        } else {
+                            await page.startPlayback(account.client)
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(settings.accentFill)
+                if let next = step(1) {
+                    Button("次の動画", action: next).buttonStyle(.bordered).tint(.white)
+                }
+            }
+            .padding()
+            .background(.black.opacity(0.6), in: .rect(cornerRadius: 10))
+        } else if page.info != nil, !page.isStarting, !settings.autoplay {
+            Button {
+                Task { await page.startPlayback(account.client) }
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.white)
+                    .padding(22)
+                    .background(.black.opacity(0.5), in: .circle)
+            }
+        } else {
+            ProgressView().tint(.white).controlSize(.large)
+        }
+        VStack {
+            HStack {
+                PlayerCloseButton(action: close)
+                Spacer()
+            }
+            .padding(.horizontal, 4)
+            Spacer()
+        }
+    }
+
+    /// 映像を下へ引っ張る操作。小窓を使わない設定ならnil。
+    private var onPull: ((GestureSurface.Pull) -> Void)? {
+        guard settings.miniPlayer else { return nil }
+        return { pulled($0) }
     }
 
     /// 再生中なら小窓にして閉じる。
