@@ -61,6 +61,8 @@ public struct VideoInfo: Sendable, Equatable {
     public var commentSource: CommentSource?
     /// 投稿先のコメントスレッドの番号。マイリストに追加するとき、動画を指す番号としても使う。
     public var threadID: String?
+    /// 新しいコメントの投稿先。投稿できない動画ではnil。
+    public var postTarget: CommentPostTarget?
     /// Logged in only: whether the viewer has liked (いいね) this video / follows the uploader.
     public var isLiked: Bool?
     public var isFollowingUploader: Bool?
@@ -138,6 +140,8 @@ extension VideoInfo {
         let thumbnail = video.thumbnail
         let domand = api.media?.domand
 
+        let postThread = api.comment?.value?.threads?.value?.first { $0.isDefaultPostTarget == true }
+
         return VideoInfo(
             id: id,
             title: video.title,
@@ -168,7 +172,10 @@ extension VideoInfo {
             commentSource: api.comment?.value?.nvComment.map {
                 CommentSource(server: $0.server, threadKey: $0.threadKey, params: $0.params)
             },
-            threadID: api.comment?.value?.threads?.value?.first { $0.isDefaultPostTarget == true }?.id.value,
+            threadID: postThread?.id.value,
+            postTarget: postThread.map {
+                CommentPostTarget(threadID: $0.id.value, fork: $0.forkLabel ?? "main", is184Forced: $0.is184Forced ?? false)
+            },
             isLiked: video.viewer?.value?.like?.isLiked,
             isFollowingUploader: api.owner?.viewer?.value?.isFollowing,
             series: api.series?.value.map { SeriesRef(id: $0.id.value, title: $0.title) },
@@ -234,6 +241,8 @@ private struct WatchResponse: Decodable {
         struct Thread: Decodable {
             var id: LooseID
             var isDefaultPostTarget: Bool?
+            var forkLabel: String?
+            var is184Forced: Bool?
         }
         var nvComment: NvComment?
         var threads: Lenient<[Thread]>?

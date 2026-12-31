@@ -18,6 +18,7 @@ struct CommentsPanel: View {
     let onSeek: (Double) -> Void
     let onClose: () -> Void
 
+    @Environment(AccountStore.self) private var account
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
     @State private var sort = Sort.timeline
@@ -39,10 +40,13 @@ struct CommentsPanel: View {
             header
             List {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, comment in
-                    Button { onSeek(Double(comment.vposMs) / 1000) } label: {
-                        CommentRow(comment: comment, translation: translation(of: comment))
+                    HStack(alignment: .top, spacing: 12) {
+                        Button { onSeek(Double(comment.vposMs) / 1000) } label: {
+                            CommentRow(comment: comment, translation: translation(of: comment))
+                        }
+                        .buttonStyle(.plain)
+                        nicoru(comment)
                     }
-                    .buttonStyle(.plain)
                     .contextMenu { menu(for: comment) }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(CommentRow.background(nicoru: comment.nicoruCount))
@@ -65,12 +69,49 @@ struct CommentsPanel: View {
         }
         .background(Theme.background)
         .accessibilityAction(.escape) { onClose() }
+        .alert("ニコるできませんでした", isPresented: isShowingNicoruError) {
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text(verbatim: page.nicoruError ?? "")
+        }
         .alert("NGワードに追加", isPresented: $isAddingNGWord) {
             TextField("NGワード", text: $ngDraft)
             Button("追加") { settings.addNGWord(ngDraft) }
             Button("キャンセル", role: .cancel) {}
         } message: {
             Text("この言葉を含むコメントを隠します。必要な部分だけに短くできます。")
+        }
+    }
+
+    private var isShowingNicoruError: Binding<Bool> {
+        Binding(get: { page.nicoruError != nil }, set: { if !$0 { page.nicoruError = nil } })
+    }
+
+    /// 行の右端のニコる。押すとニコり、もう一度押すと取り消す。ニコれないときは件数だけを出す。
+    @ViewBuilder private func nicoru(_ comment: NicoComment) -> some View {
+        if account.isLoggedIn, comment.canNicoru {
+            let given = comment.nicoruID != nil
+            Button {
+                Task { await page.toggleNicoru(comment, account.client) }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: given ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    if comment.nicoruCount > 0 { Text(verbatim: "\(comment.nicoruCount)") }
+                }
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(given ? settings.accentColor : CommentRow.metaColor(comment))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(page.pendingNicoru.contains(comment.id))
+            .accessibilityLabel("ニコる")
+            .accessibilityValue(Text(verbatim: "\(comment.nicoruCount)"))
+            .accessibilityAddTraits(given ? .isSelected : [])
+        } else if comment.nicoruCount > 0 {
+            StatLabel(icon: "hand.thumbsup", value: "\(comment.nicoruCount)")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(CommentRow.metaColor(comment))
         }
     }
 
@@ -166,22 +207,22 @@ private struct CommentRow: View {
                         Text(verbatim: date.formatted(date: .numeric, time: .omitted))
                     }
                     if comment.fork == "owner" { Text("投稿者") }
+                    if comment.isMine { Text("自分") }
                 }
                 .font(.footnote)
                 .foregroundStyle(metaColor)
             }
             Spacer(minLength: 0)
-            if comment.nicoruCount > 0 {
-                StatLabel(icon: "hand.thumbsup", value: "\(comment.nicoruCount)")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(metaColor)
-            }
         }
         .contentShape(.rect)
     }
 
     /// 黄色い背景の上では、灰色の文字が読みにくいので本文と同じ色にする。
-    private var metaColor: Color { comment.nicoruCount > 0 ? Theme.text : Theme.secondaryText }
+    static func metaColor(_ comment: NicoComment) -> Color {
+        comment.nicoruCount > 0 ? Theme.text : Theme.secondaryText
+    }
+
+    private var metaColor: Color { Self.metaColor(comment) }
 
     /// ニコるの数が多いほど、黄色を濃くする。文字が読める濃さで止める。
     static func background(nicoru: Int) -> some View {

@@ -32,6 +32,16 @@ final class VideoPageModel {
     private(set) var commentsLoaded = false
     private(set) var commentsError: String?
 
+    /// 書きかけのコメント。縦向きと全画面で共通。
+    var draft = CommentDraft() {
+        didSet { if draft.body != oldValue.body { postError = nil } }
+    }
+    private(set) var isPosting = false
+    private(set) var postError: String?
+    /// ニコるの返事を待っているコメントのID。
+    private(set) var pendingNicoru: Set<String> = []
+    var nicoruError: String?
+
     private(set) var related: [VideoSummary] = []
     private(set) var profile: UserProfile?
     private(set) var uploadCount: Int?
@@ -215,6 +225,48 @@ final class VideoPageModel {
             isFollowing = !following
             actionError = "フォローできませんでした：\(error.localizedDescription)"
             return nil
+        }
+    }
+
+    /// 書いたコメントを、今の再生位置に1回だけ投稿する。失敗しても送り直さず、文字は残す。
+    func postComment(_ client: NicoClient) async -> Bool {
+        guard let info, let player, !isPosting, draft.isPostable else { return false }
+        isPosting = true
+        defer { isPosting = false }
+        do {
+            let posted = try await client.postComment(draft, to: info, at: player.currentTime)
+            // 一覧と画面のコメントは、再生位置の順に並んでいる。
+            let index = comments.firstIndex { $0.vposMs > posted.vposMs } ?? comments.endIndex
+            comments.insert(posted, at: index)
+            self.info?.counts.comment += 1
+            draft.body = ""
+            postError = nil
+            return true
+        } catch {
+            postError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// ニコる。もうニコっていれば取り消す。返事が来るまで、同じコメントには重ねて送らない。
+    func toggleNicoru(_ comment: NicoComment, _ client: NicoClient) async {
+        guard let info, !pendingNicoru.contains(comment.id) else { return }
+        pendingNicoru.insert(comment.id)
+        defer { pendingNicoru.remove(comment.id) }
+        do {
+            var updated = comment
+            if let given = comment.nicoruID {
+                try await client.cancelNicoru(given)
+                updated.nicoruID = nil
+                updated.nicoruCount = max(0, comment.nicoruCount - 1)
+            } else {
+                let result = try await client.sendNicoru(comment, of: info)
+                updated.nicoruID = result.id
+                updated.nicoruCount = result.count
+            }
+            if let index = comments.firstIndex(where: { $0.id == comment.id }) { comments[index] = updated }
+        } catch {
+            nicoruError = error.localizedDescription
         }
     }
 

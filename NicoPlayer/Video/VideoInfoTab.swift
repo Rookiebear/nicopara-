@@ -6,7 +6,6 @@ import UIKit
 /// 題名、件数、タグの行を押すと、説明文などの詳細を開く。
 struct VideoInfoTab: View {
     let page: VideoPageModel
-    let onShowComments: () -> Void
     let onShowDetails: () -> Void
     let onGoHome: () -> Void
 
@@ -36,7 +35,7 @@ struct VideoInfoTab: View {
                     VideoAccessLabel(access: info.access)
                     if !info.tags.isEmpty { tags(info.tags) }
                     UploaderRow(page: page)
-                    VideoActionBar(page: page, onShowComments: onShowComments, onGoHome: onGoHome)
+                    VideoActionBar(page: page, onGoHome: onGoHome)
                     if let error = page.actionError {
                         Text(verbatim: error).font(.footnote).foregroundStyle(.red)
                     }
@@ -157,10 +156,9 @@ struct VideoInfoTab: View {
 
 }
 
-/// 操作の列。ローカルリスト、あとで見る、コメント、共有、ホームへを同じ幅で並べる。
+/// 操作の列。リスト追加、共有、その他を同じ幅で並べる。
 struct VideoActionBar: View {
     let page: VideoPageModel
-    let onShowComments: () -> Void
     let onGoHome: () -> Void
 
     @Environment(AccountStore.self) private var account
@@ -192,38 +190,33 @@ struct VideoActionBar: View {
                         }
                     }
                 } label: {
-                    label(saved != nil ? "folder.fill" : "folder.badge.plus", saved != nil ? "保存済み" : "保存",
+                    label(saved != nil ? "folder.fill" : "folder.badge.plus", "リスト追加",
                           active: saved != nil)
                 }
-
-                let later = watchLater.contains(info.id)
-                action(later ? "clock.fill" : "clock", later ? "あとで見る済み" : "あとで見る", active: later) {
-                    isTogglingWatchLater = true
-                    Task {
-                        await watchLater.toggle(info.id, account.client)
-                        isTogglingWatchLater = false
-                    }
-                }
-                .disabled(!account.isLoggedIn || isTogglingWatchLater || !watchLater.loaded)
-
-                action("text.bubble", "コメント", perform: onShowComments)
 
                 ShareLink(item: URL(string: info.id.watchURL)!, subject: Text(verbatim: info.title)) {
                     label("square.and.arrow.up", "共有")
                 }
 
-                action("house", "ホームへ", perform: onGoHome)
+                Menu {
+                    let later = watchLater.contains(info.id)
+                    Button(later ? "あとで見るから外す" : "あとで見る", systemImage: later ? "clock.fill" : "clock") {
+                        isTogglingWatchLater = true
+                        Task {
+                            await watchLater.toggle(info.id, account.client)
+                            isTogglingWatchLater = false
+                        }
+                    }
+                    .disabled(!account.isLoggedIn || isTogglingWatchLater || !watchLater.loaded)
+                    Button("ホームへ", systemImage: "house", action: onGoHome)
+                } label: {
+                    label("ellipsis", "その他")
+                }
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showingMylists) { AddToMylistSheet(video: info.id) }
             .task(id: account.client.userSession) { await watchLater.loadIfNeeded(account.client) }
         }
-    }
-
-    private func action(
-        _ icon: String, _ title: String, active: Bool = false, perform: @escaping () -> Void
-    ) -> some View {
-        Button(action: perform) { label(icon, title, active: active) }
     }
 
     private func label(_ icon: String, _ title: String, active: Bool = false) -> some View {

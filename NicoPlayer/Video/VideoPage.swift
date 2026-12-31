@@ -35,10 +35,10 @@ struct VideoPage: View {
     var body: some View {
         VStack(spacing: 0) {
             // 引っ張ったとき、下の内容より手前に映像を出す。
-            playerArea.zIndex(1)
+            // キーボードが出て下が狭くなっても、映像は縮めない。
+            playerArea.zIndex(1).layoutPriority(1)
             ZStack {
-                VideoInfoTab(page: page, onShowComments: { setComments(visible: true) },
-                             onShowDetails: { setDetails(visible: true) }, onGoHome: goHome)
+                VideoInfoTab(page: page, onShowDetails: { setDetails(visible: true) }, onGoHome: goHome)
                     .id(page.id)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if let queue { NextVideoBar(queue: queue, current: page.id, onSelect: { move(to: $0) }) }
@@ -56,6 +56,10 @@ struct VideoPage: View {
                     .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                CommentComposer(page: page, onShowComments: { setComments(visible: !showingComments) })
+            }
+            .scrollDismissesKeyboard(.interactively)
             .clipped()
             .modifier(PulledContent(pull: pull))
         }
@@ -86,7 +90,7 @@ struct VideoPage: View {
         .fullScreenCover(isPresented: $isFullscreen, onDismiss: { OrientationLock.set(.portrait) }) {
             if let player = page.player {
                 FullscreenPlayer(
-                    model: player, title: page.info?.title ?? "",
+                    page: page, model: player, title: page.info?.title ?? "",
                     danmaku: overlay.comments, danmakuCounts: overlay.counts,
                     danmakuTranslations: overlayTranslations, quality: qualityOptions,
                     onExit: toggleFullscreen,
@@ -327,6 +331,7 @@ struct VideoPage: View {
 
 /// Landscape fullscreen: status bar and home indicator hidden, brightness / volume gestures on.
 struct FullscreenPlayer: View {
+    let page: VideoPageModel
     let model: PlayerModel
     let title: String
     var danmaku: [NicoComment] = []
@@ -337,15 +342,23 @@ struct FullscreenPlayer: View {
     var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
 
+    @State private var isComposing = false
+
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             // Needed for the volume gesture; while it is on screen iOS doesn't show its own
             // volume popup.
             HiddenVolumeView().frame(width: 1, height: 1)
             PlayerSurface(model: model, title: title, isFullscreen: true, danmaku: danmaku,
                           danmakuCounts: danmakuCounts, danmakuTranslations: danmakuTranslations,
-                          quality: quality, onPrevious: onPrevious, onNext: onNext, onToggleFullscreen: onExit)
+                          quality: quality, onPrevious: onPrevious, onNext: onNext,
+                          onComment: { isComposing = true }, onToggleFullscreen: onExit)
                 .ignoresSafeArea()
+            if isComposing {
+                // 入力欄の外を押すと閉じる。書きかけの文字は残る。
+                Color.clear.contentShape(.rect).onTapGesture { isComposing = false }.accessibilityHidden(true)
+                CommentComposer(page: page, onFinish: { isComposing = false })
+            }
         }
         .background(.black)
         .statusBarHidden()

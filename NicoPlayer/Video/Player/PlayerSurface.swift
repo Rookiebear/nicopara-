@@ -37,6 +37,8 @@ struct PlayerSurface: View {
     /// 連続再生の前後の動画。移る先がなければnil。
     var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
+    /// 全画面だけ: コメントの入力欄を開く。
+    var onComment: (() -> Void)?
     let onToggleFullscreen: () -> Void
 
     @Environment(AppSettings.self) private var settings
@@ -225,6 +227,7 @@ struct PlayerSurface: View {
                 }
                 PlayerProgress(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
                 danmakuToggle
+                if settings.showsCommentButton, let onComment { commentButton(onComment) }
                 fullscreenButton
             }
             .padding(.horizontal, 24)
@@ -265,6 +268,21 @@ struct PlayerSurface: View {
             controlIcon(settings.danmakuEnabled ? "text.bubble.fill" : "text.bubble")
         }
         .accessibilityLabel(settings.danmakuEnabled ? "コメントを非表示" : "コメントを表示")
+    }
+
+    private func commentButton(_ action: @escaping () -> Void) -> some View {
+        Button {
+            setControls(visible: false)
+            action()
+        } label: {
+            Text("コメント入力")
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .overlay { Capsule().stroke(.white, lineWidth: 1) }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
     }
 
     private var fullscreenButton: some View {
@@ -357,6 +375,10 @@ struct PlayerSurface: View {
                 Text("オフ").tag(false)
             }
             .pickerStyle(.menu)
+            if onComment != nil {
+                Toggle("コメント入力ボタン", isOn: Binding(get: { settings.showsCommentButton },
+                                                     set: { settings.showsCommentButton = $0 }))
+            }
             Toggle("左右反転", isOn: Binding(get: { model.isMirrored }, set: { model.isMirrored = $0 }))
             Button("コメント設定") { showingDanmakuSettings = true }
                 // Menu content appears / disappears with the open menu: keep the controls

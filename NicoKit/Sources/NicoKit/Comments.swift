@@ -22,6 +22,15 @@ public struct NicoComment: Sendable, Equatable, Identifiable {
     public var fork: String
     /// Anonymised poster ID (stable per video), for NG by user.
     public var userID: String = ""
+    /// 属しているスレッドの番号。ニコるときに使う。
+    public var threadID: String = ""
+    /// 自分がニコっていれば、その番号。
+    public var nicoruID: String?
+    /// 自分が投稿したコメントか。
+    public var isMine = false
+
+    /// 投稿者コメントとAIのコメントはニコれない。
+    public var canNicoru: Bool { !threadID.isEmpty && (fork == "main" || fork == "easy") }
 
     // Display settings from the commands ("ue", "big", "red", "#ff0000", …).
     public var position: Position {
@@ -81,7 +90,10 @@ extension NicoComment {
                 var postedAt: Date?
                 var score: Int?
                 var userId: String?
+                var nicoruId: Lenient<LooseID>?
+                var isMyPost: Bool?
             }
+            var id: Lenient<LooseID>?
             var fork: String
             var comments: LossyArray<Item>
         }
@@ -93,7 +105,9 @@ extension NicoComment {
                 thread.comments.elements.map {
                     NicoComment(id: $0.id, number: $0.no, vposMs: $0.vposMs, body: $0.body,
                             commands: $0.commands ?? [], nicoruCount: $0.nicoruCount ?? 0,
-                            postedAt: $0.postedAt, score: $0.score ?? 0, fork: thread.fork, userID: $0.userId ?? "")
+                            postedAt: $0.postedAt, score: $0.score ?? 0, fork: thread.fork, userID: $0.userId ?? "",
+                            threadID: thread.id?.value?.value ?? "", nicoruID: $0.nicoruId?.value?.value,
+                            isMine: $0.isMyPost ?? false)
                 }
             }
             .filter { !$0.body.isEmpty }
