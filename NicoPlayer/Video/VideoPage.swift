@@ -185,7 +185,8 @@ struct VideoPage: View {
     private func pulled(_ update: GestureSurface.Pull) {
         switch update.phase {
         case .changed:
-            pull.translation = CGSize(width: update.translation.width, height: max(0, update.translation.height))
+            // 上へなぞるのは全画面にする操作なので、映像は動かさない。
+            pull.translation = update.translation.height > 0 ? update.translation : .zero
         case .ended where update.translation.height > 100
             || (update.translation.height > 20 && update.velocity.height > 800):
             // 左右どちらかへはっきり動かしたら、その側の隅へ。まっすぐ下なら前と同じ側へ。

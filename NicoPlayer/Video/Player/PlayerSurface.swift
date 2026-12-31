@@ -17,8 +17,9 @@ struct PlayerQualityOptions {
 /// - single tap: show / hide the controls (they hide by themselves after 3 s of playback)
 /// - double tap: 左半分で10秒戻る、右半分で10秒進む
 /// - long press: 2x (or 3x, 应用设置) while held, with a "2x 倍速中" pill
-/// - drag down (縦向きだけ): 小窓にする
-/// - drag left / right: 左へなぞると速く、右へなぞると遅くなる; fullscreen also drag up / down: brightness (left) / volume (right)
+/// - swipe up / down: 縦向きでは上で全画面、下で小窓。全画面では下で縦向きに戻る
+/// - drag left / right: 左へなぞると速く、右へなぞると遅くなる
+/// - fullscreen, drag up / down at the edges: brightness (left) / volume (right)
 struct PlayerSurface: View {
     let model: PlayerModel
     let title: String
@@ -31,7 +32,7 @@ struct PlayerSurface: View {
     var quality = PlayerQualityOptions()
     /// 縦向きだけ: 左上の「閉じる」。操作ボタンと一緒に出る。
     var onBack: (() -> Void)?
-    /// 縦向きだけ: 映像を下へ引っ張る操作。nilなら何もしない。
+    /// 縦向きだけ: 映像を下へ引っ張って小窓にする操作。nilなら何もしない。
     var onPull: ((GestureSurface.Pull) -> Void)?
     /// 連続再生の前後の動画。移る先がなければnil。
     var onPrevious: (() -> Void)?
@@ -73,7 +74,8 @@ struct PlayerSurface: View {
                 onDoubleTap: { isRightHalf in skip(isRightHalf ? 10 : -10) },
                 onLongPress: { began in began ? model.beginBoost() : model.endBoost() },
                 onPan: pan,
-                onPull: onPull == nil ? nil : pull
+                onPull: pull,
+                adjustsAtEdges: isFullscreen
             )
 
             if model.isBuffering && !model.isBoosted {
@@ -439,9 +441,17 @@ struct PlayerSurface: View {
     }
 
     private func pull(_ update: GestureSurface.Pull) {
-        // 引っ張っている間は、操作ボタンを隠す。
+        // なぞっている間は、操作ボタンを隠す。
         if controlsVisible { setControls(visible: false) }
-        onPull?(update)
+        // 切り替わる向き(縦向きでは上、全画面では下)を+にした距離と速さ。
+        let sign: CGFloat = isFullscreen ? 1 : -1
+        let distance = update.translation.height * sign
+        let speed = update.velocity.height * sign
+        if update.phase == .ended, distance > 60 || (distance > 15 && speed > 600) {
+            onToggleFullscreen()
+        } else if !isFullscreen {
+            onPull?(update)
+        }
     }
 
     private func pan(_ update: GestureSurface.PanUpdate) {

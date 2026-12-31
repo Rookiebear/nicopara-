@@ -37,8 +37,8 @@ struct PlayerLayerView: UIViewRepresentable {
 /// Touch handling on top of the video, with UIKit recognizers so the gestures don't fight:
 /// single tap (shows / hides controls, waits for a double tap to fail), double tap
 /// (左半分で戻る、右半分で進む), long press (speed-up while held), and pan: 横は再生速度, vertical
-/// adjusts brightness (left half) / volume (right half). With `onPull` set, dragging down
-/// pulls the picture itself instead (動画を小さくする操作).
+/// goes to `onPull` (小窓、全画面の切り替え). 全画面では、左右の端の縦なぞりだけ
+/// adjusts brightness (left) / volume (right).
 struct GestureSurface: UIViewRepresentable {
     enum PanKind { case rate, brightness, volume }
 
@@ -64,8 +64,10 @@ struct GestureSurface: UIViewRepresentable {
     var onDoubleTap: (_ isRightHalf: Bool) -> Void
     var onLongPress: (_ began: Bool) -> Void
     var onPan: (PanUpdate) -> Void
-    /// 下へ引っ張る操作。縦向きの動画ページだけで使う。
-    var onPull: ((Pull) -> Void)?
+    /// 縦になぞる操作。
+    var onPull: (Pull) -> Void
+    /// 左右の端の縦なぞりを、明るさと音量に使う(全画面)。
+    var adjustsAtEdges = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -117,7 +119,9 @@ struct GestureSurface: UIViewRepresentable {
             guard let view = recognizer.view, view.bounds.width > 0, view.bounds.height > 0 else { return }
             if recognizer.state == .began {
                 let velocity = recognizer.velocity(in: view)
-                isPulling = surface?.onPull != nil && velocity.y > abs(velocity.x)
+                let position = recognizer.location(in: view).x / view.bounds.width
+                let isAtEdge = position < 0.15 || position > 0.85
+                isPulling = abs(velocity.y) > abs(velocity.x) && !(surface?.adjustsAtEdges == true && isAtEdge)
             }
             if isPulling {
                 pulled(recognizer)
@@ -153,9 +157,9 @@ struct GestureSurface: UIViewRepresentable {
             case .ended: .ended
             default: .cancelled
             }
-            surface?.onPull?(Pull(phase: phase,
-                                  translation: CGSize(width: translation.x, height: translation.y),
-                                  velocity: CGSize(width: velocity.x, height: velocity.y)))
+            surface?.onPull(Pull(phase: phase,
+                                 translation: CGSize(width: translation.x, height: translation.y),
+                                 velocity: CGSize(width: velocity.x, height: velocity.y)))
             if phase != .changed { isPulling = false }
         }
     }
