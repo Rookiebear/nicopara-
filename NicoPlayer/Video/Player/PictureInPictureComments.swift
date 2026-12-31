@@ -45,7 +45,7 @@ final class PictureInPictureComments: NSObject {
                 try? await Task.sleep(for: .milliseconds(300))
             }
             guard !Task.isCancelled else { return }
-            self?.onFailure?("PiPの小窓に、コメントを重ねられませんでした。映像はそのまま見られます。")
+            self?.onFailure?("PiPの小窓に、コメントを重ねられませんでした。映像はそのまま見られます。\n\n確認用：\(PictureInPictureWindows.shared.summary)")
         }
     }
 
@@ -111,8 +111,12 @@ extension PictureInPictureComments: AVPictureInPictureControllerDelegate {
 final class PictureInPictureWindows {
     static let shared = PictureInPictureWindows()
 
-    /// 最後に表示された小窓。
-    private weak var latest: UIWindow?
+    /// これまでに表示されたウインドウ。新しいものほど後ろ。
+    private var seen: [WeakWindow] = []
+
+    private struct WeakWindow {
+        weak var window: UIWindow?
+    }
 
     private init() {
         NotificationCenter.default.addObserver(
@@ -123,21 +127,39 @@ final class PictureInPictureWindows {
     /// `shared` を作って見張り始めるだけ。
     func watch() {}
 
-    var current: UIWindow? {
-        if let latest, !latest.isHidden { return latest }
+    /// 今出ている小窓。小窓は専用のシーンに作られ、アプリのシーンの一覧には出ないことがあるので、
+    /// 表示されたという知らせで覚えたものも合わせて探す。
+    var current: UIWindow? { visible.last(where: Self.isPictureInPicture) }
+
+    /// 見つからなかったときに、原因を調べるための部品名の一覧。
+    var summary: String {
+        let names = visible.map { window in
+            let root = window.rootViewController
+            let inside = (root?.children ?? []).map(Self.name).joined(separator: "+")
+            return "\(Self.name(window))/\(root.map(Self.name) ?? "-")/\(inside.isEmpty ? "-" : inside)"
+        }
+        return "iOS \(UIDevice.current.systemVersion)、" + names.map { String($0.prefix(120)) }.joined(separator: "、")
+    }
+
+    private var visible: [UIWindow] {
         let inScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        return (inScenes + UIApplication.shared.windows).last { Self.isPictureInPicture($0) && !$0.isHidden }
+        return (inScenes + seen.compactMap(\.window)).filter { !$0.isHidden }
     }
 
     @objc private func windowBecameVisible(_ notification: Notification) {
-        guard let window = notification.object as? UIWindow, Self.isPictureInPicture(window) else { return }
-        latest = window
+        guard let window = notification.object as? UIWindow else { return }
+        seen.removeAll { $0.window == nil || $0.window === window }
+        seen.append(WeakWindow(window: window))
     }
 
-    /// 小窓のウインドウは、名前か、極端に低い重なり順で見分ける。
+    /// 小窓のウインドウは普通の `UIWindow` のことがあり、名前では分からない。中にPiPの画面が
+    /// 入っているかで見分ける。`PGHostedWindow` は、古い作り方のときの名前。
     private static func isPictureInPicture(_ window: UIWindow) -> Bool {
-        NSStringFromClass(type(of: window)).contains("PGHostedWindow") || window.windowLevel.rawValue == -10_000_000
+        if name(window).contains("PGHostedWindow") { return true }
+        return (window.rootViewController?.children ?? []).contains { name($0).contains("PictureInPicture") }
     }
+
+    private static func name(_ object: NSObject) -> String { NSStringFromClass(type(of: object)) }
 }
 
 /// コメントを1つずつ画像にして、位置だけを動かす。
