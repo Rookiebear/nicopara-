@@ -122,12 +122,13 @@ private struct GenreRankingView: View {
     private var key: String { "\(term.rawValue)|\(tag ?? "")" }
 
     var body: some View {
+        let queue = PlaybackQueue(title: "\(genre.name)のランキング", videos: videos, isContinuous: false)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
                     VStack(alignment: .leading, spacing: 8) {
                         rankLabel(index + 1)
-                        VideoLargeCard(video: video)
+                        VideoLargeCard(video: video, queue: queue)
                     }
                     .onAppear {
                         if video.id == videos.last?.id { Task { await loadNext() } }
@@ -173,7 +174,7 @@ private struct GenreRankingView: View {
 
     private func rankLabel(_ rank: Int) -> some View {
         HStack(spacing: 6) {
-            if rank <= 3 { Image(systemName: "crown.fill").font(.headline) }
+            Image(systemName: "crown.fill").font(.headline)
             Text(verbatim: "\(rank)").font(.title.bold().monospacedDigit())
         }
         .foregroundStyle(Theme.rank(rank))

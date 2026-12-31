@@ -5,10 +5,11 @@ import SwiftUI
 /// ホームとランキングで共通。
 struct VideoLargeCard: View {
     let video: VideoSummary
+    var queue: PlaybackQueue?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NavigationLink(value: video.id) {
+            VideoLink(id: video.id, queue: queue) {
                 VideoThumbnail(video: video)
                     .overlay(alignment: .topLeading) {
                         HStack(spacing: 4) { VideoBadges(video: video) }.font(.footnote).padding(4)
@@ -18,7 +19,7 @@ struct VideoLargeCard: View {
             .accessibilityHidden(true) // 下の題名のリンクと同じ行き先
 
             HStack(alignment: .top, spacing: 0) {
-                NavigationLink(value: video.id) {
+                VideoLink(id: video.id, queue: queue) {
                     HStack(alignment: .top, spacing: 8) {
                         AsyncImage(url: video.ownerIconURL) { $0.resizable() } placeholder: { Theme.chip }
                             .frame(width: 32, height: 32)
@@ -60,7 +61,7 @@ struct VideoLargeCard: View {
     }
 }
 
-/// 16:9のサムネイル。右下に再生時間を重ねる。
+/// 16:9のサムネイル。右下に再生時間、下端に見たところまでの線を重ねる。
 struct VideoThumbnail: View {
     let video: VideoSummary
 
@@ -71,6 +72,7 @@ struct VideoThumbnail: View {
             .overlay(alignment: .bottomTrailing) {
                 DurationBadge(seconds: video.duration)
             }
+            .overlay(alignment: .bottom) { WatchedLine(id: video.id) }
             .clipShape(.rect(cornerRadius: 4))
     }
 }

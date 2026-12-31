@@ -16,6 +16,7 @@ struct VideoPage: View {
     @Environment(ListenStore.self) private var listen
     @Environment(MiniPlayerStore.self) private var mini
     @Environment(NetworkStatus.self) private var network
+    @Environment(WatchProgressStore.self) private var progress
     @State private var page: VideoPageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingComments = false
@@ -24,7 +25,7 @@ struct VideoPage: View {
 
     private let queue: PlaybackQueue?
 
-    /// `queue` があれば、終わったら並びの次の動画へ、同じページのまま移る(全画面も保つ)。
+    /// `queue` があれば、並びの前後の動画へ、同じページのまま移れる(全画面も保つ)。
     init(id: VideoID, queue: PlaybackQueue? = nil) {
         self.queue = queue
         _page = State(initialValue: VideoPageModel(id: id))
@@ -34,10 +35,12 @@ struct VideoPage: View {
         VStack(spacing: 0) {
             // 引っ張ったとき、下の内容より手前に映像を出す。
             playerArea.zIndex(1)
-            if let queue { queueBar(queue).modifier(PulledContent(pull: pull)) }
             ZStack {
                 VideoInfoTab(page: page, onShowComments: { setComments(visible: true) }, onGoHome: goHome)
                     .id(page.id)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if let queue { NextVideoBar(queue: queue, current: page.id, onSelect: { move(to: $0) }) }
+                    }
                     .accessibilityHidden(showingComments)
                 if showingComments {
                     CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
@@ -59,7 +62,7 @@ struct VideoPage: View {
         .task(id: LoadKey(video: page.id, session: account.client.userSession)) {
             listen.pause()
             if let playing = mini.handOver(to: page.id) { page = playing }
-            await page.load(account.client, settings: settings, network: network, autoplay: settings.autoplay)
+            await page.load(account.client, settings: settings, network: network, progress: progress, autoplay: settings.autoplay)
         }
         .onChange(of: settings.loopPlayback) { page.loops = settings.loopPlayback }
         .onChange(of: settings.boostRate) { page.boostRate = Float(settings.boostRate) }
@@ -113,7 +116,7 @@ struct VideoPage: View {
                         Button("再試行") {
                             Task {
                                 if page.info == nil {
-                                    await page.load(account.client, settings: settings, network: network, autoplay: true)
+                                    await page.load(account.client, settings: settings, network: network, progress: progress, autoplay: true)
                                 } else {
                                     await page.startPlayback(account.client)
                                 }
@@ -219,13 +222,14 @@ struct VideoPage: View {
         )
     }
 
-    /// 播完自动播放下一个: the next video of the series if known, else the first related one.
+    /// 最後まで再生したあと。連続再生なら並びの次へ進む。そうでなければ「次の動画を自動再生」がオンの
+    /// ときだけ、並びの次、シリーズの次、関連動画の順に探す。
     private func playNext() {
+        guard !settings.loopPlayback, queue?.isContinuous == true || settings.autoplayNext else { return }
         if queue != nil {
-            if !settings.loopPlayback { step(1)?() }
+            step(1)?()
             return
         }
-        guard settings.autoplayNext, !settings.loopPlayback else { return }
         Task {
             guard let next = await page.nextVideo(account.client) else { return }
             if isFullscreen { toggleFullscreen() }
@@ -233,7 +237,7 @@ struct VideoPage: View {
         }
     }
 
-    // MARK: 連続再生
+    // MARK: 並び
 
     private struct LoadKey: Equatable {
         var video: VideoID
@@ -242,28 +246,13 @@ struct VideoPage: View {
 
     /// 並びの前後の動画へ移る操作。移る先がなければnil。
     private func step(_ offset: Int) -> (() -> Void)? {
-        guard let target = queue?.video(offset, from: page.id) else { return nil }
-        return {
-            page.player?.pause()
-            page = VideoPageModel(id: target)
-        }
+        guard let target = queue?.item(offset, from: page.id) else { return nil }
+        return { move(to: target.id) }
     }
 
-    private func queueBar(_ queue: PlaybackQueue) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "list.bullet")
-            Text(verbatim: queue.title).lineLimit(1)
-            Spacer(minLength: 0)
-            if let index = queue.ids.firstIndex(of: page.id) {
-                Text(verbatim: "\(index + 1) / \(queue.ids.count)").monospacedDigit().fixedSize()
-            }
-        }
-        .font(.footnote)
-        .foregroundStyle(Theme.text)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 36)
-        .background(Theme.surface)
-        .accessibilityElement(children: .combine)
+    private func move(to id: VideoID) {
+        page.player?.pause()
+        page = VideoPageModel(id: id)
     }
 
     /// 全画面のまま次の動画を読み込んでいる間と、再生できなかったときの表示。

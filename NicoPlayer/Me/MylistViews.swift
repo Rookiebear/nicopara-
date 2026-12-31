@@ -97,6 +97,7 @@ struct MylistView: View {
     }
 
     var body: some View {
+        let queue = PlaybackQueue(title: mylist.name, videos: items.map(\.video), isContinuous: false)
         List {
             VStack(alignment: .leading, spacing: 8) {
                 if !mylist.description.isEmpty {
@@ -115,7 +116,7 @@ struct MylistView: View {
             .listRowBackground(Theme.background)
 
             ForEach(items) { item in
-                VideoListRow(video: item.video, memo: item.memo)
+                VideoListRow(video: item.video, memo: item.memo, queue: queue)
                     .swipeActions {
                         if isOwn { Button("削除", role: .destructive) { remove(item) } }
                     }
@@ -149,7 +150,7 @@ struct MylistView: View {
             Button {
                 Task {
                     guard let videos = await loadAll(), let first = videos.first else { return }
-                    router.push(QueuedVideo(id: first.id, queue: PlaybackQueue(title: mylist.name, ids: videos.map(\.id))),
+                    router.push(QueuedVideo(id: first.id, queue: PlaybackQueue(title: mylist.name, videos: videos, isContinuous: true)),
                                 in: currentTab)
                 }
             } label: {

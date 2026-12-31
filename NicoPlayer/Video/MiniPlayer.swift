@@ -43,9 +43,9 @@ final class MiniPlayerStore {
 
     /// 並びの次の動画へ。次がなければ何もしない。
     func advance() {
-        guard let page, let next = queue?.video(1, from: page.id) else { return }
+        guard let page, let next = queue?.item(1, from: page.id) else { return }
         page.player?.pause()
-        self.page = VideoPageModel(id: next)
+        self.page = VideoPageModel(id: next.id)
     }
 }
 
@@ -130,6 +130,7 @@ private struct MiniWindow: View {
     @Environment(AccountStore.self) private var account
     @Environment(AppSettings.self) private var settings
     @Environment(NetworkStatus.self) private var network
+    @Environment(WatchProgressStore.self) private var progress
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -181,10 +182,11 @@ private struct MiniWindow: View {
             }
             // 連続再生で次の動画に替わったとき、動画ページの代わりに読み込む。
             .task(id: page.id) {
-                await page.load(account.client, settings: settings, network: network, autoplay: true)
+                await page.load(account.client, settings: settings, network: network, progress: progress, autoplay: true)
             }
             .onChange(of: page.endMark) { old, new in
-                if new.ended(since: old), !settings.loopPlayback { store.advance() }
+                guard new.ended(since: old), !settings.loopPlayback else { return }
+                if store.queue?.isContinuous == true || settings.autoplayNext { store.advance() }
             }
     }
 

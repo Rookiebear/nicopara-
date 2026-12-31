@@ -11,36 +11,34 @@ struct WatchLaterView: View {
             if !account.isLoggedIn {
                 LoginRequiredView(feature: "あとで見る")
             } else {
+                let queue = PlaybackQueue(title: "あとで見る", videos: store.items.map(\.video), isContinuous: false)
                 List {
                     if store.loaded {
                         Text("\(store.totalCount) 件・ニコニコアカウントと同期")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                            .listRowBackground(Theme.background)
                     }
                     ForEach(store.items) { item in
-                        NavigationLink(value: item.video.id) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                VideoRow(video: item.video)
-                                if let memo = item.memo {
-                                    Text(memo).font(.caption).foregroundStyle(.secondary)
+                        VideoListRow(video: item.video, memo: item.memo, queue: queue)
+                            .swipeActions {
+                                Button("削除", role: .destructive) {
+                                    Task { await store.remove([item], account.client) }
                                 }
                             }
-                        }
-                        .swipeActions {
-                            Button("削除", role: .destructive) {
-                                Task { await store.remove([item], account.client) }
-                            }
-                        }
                     }
                     if let error = store.error {
-                        Text(error).foregroundStyle(.red).font(.footnote)
+                        Text(error).foregroundStyle(.red).font(.footnote).listRowBackground(Theme.background)
                     } else if store.isLoading && store.items.isEmpty {
-                        HStack { Spacer(); ProgressView(); Spacer() }
+                        HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Theme.background)
                     } else if store.loaded && store.items.isEmpty {
                         Text("あとで見るは空です。動画ページから追加できます。").foregroundStyle(.secondary).font(.footnote)
+                            .listRowBackground(Theme.background)
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Theme.background)
                 .refreshable { await store.reload(account.client) }
                 .task { await store.loadIfNeeded(account.client) }
             }
@@ -50,7 +48,7 @@ struct WatchLaterView: View {
     }
 }
 
-/// 历史观看: the account's 視聴履歴, most recent first, more on scroll.
+/// アカウントの視聴履歴。新しい順で、見た日ごとに区切る。
 struct HistoryView: View {
     @Environment(AccountStore.self) private var account
     @State private var items: [HistoryItem] = []
@@ -65,30 +63,35 @@ struct HistoryView: View {
                 LoginRequiredView(feature: "視聴履歴")
             } else {
                 List {
-                    ForEach(items) { item in
-                        NavigationLink(value: item.video.id) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                VideoRow(video: item.video)
-                                if let date = item.lastViewedAt {
-                                    Text("視聴：\(date.formatted(.relative(presentation: .named)))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                    let days = DayGroup.split(items) { $0.lastViewedAt }
+                    ForEach(days) { day in
+                        Section {
+                            ForEach(day.items) { item in
+                                VideoListRow(video: item.video, showsOwner: true)
+                                    .onAppear {
+                                        if item.id == items.last?.id { Task { await loadMore() } }
+                                    }
                             }
-                        }
-                        .onAppear {
-                            if item.id == items.last?.id { Task { await loadMore() } }
+                        } header: {
+                            // 視聴日が1つも分からないときは、見出しを出さない。
+                            if days.count > 1 || day.date != .distantPast {
+                                DayHeader(date: day.date).listRowInsets(EdgeInsets())
+                            }
                         }
                     }
                     if let error {
                         Text(error).foregroundStyle(.red).font(.footnote).textSelection(.enabled)
+                            .listRowBackground(Theme.background)
                     } else if isLoading {
-                        HStack { Spacer(); ProgressView(); Spacer() }
+                        HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Theme.background)
                     } else if loaded && items.isEmpty {
                         Text("視聴履歴はまだありません").foregroundStyle(.secondary).font(.footnote)
+                            .listRowBackground(Theme.background)
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Theme.background)
                 .refreshable { await reload() }
                 .task { if !loaded { await reload() } }
             }

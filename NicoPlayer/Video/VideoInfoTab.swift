@@ -170,9 +170,10 @@ struct VideoInfoTab: View {
         } else {
             Button { tagsExpanded = true } label: {
                 HStack(spacing: 8) {
-                    Text(verbatim: tags.joined(separator: ", ")).foregroundStyle(Theme.text).lineLimit(1)
+                    Image(systemName: "tag.fill").foregroundStyle(Theme.secondaryText).accessibilityHidden(true)
+                    Text(verbatim: tags.joined(separator: ", ")).foregroundStyle(Theme.secondaryText).lineLimit(1)
                     Spacer(minLength: 0)
-                    Text("もっと見る").foregroundStyle(.tint).fixedSize()
+                    Text("もっと見る").fontWeight(.bold).foregroundStyle(Theme.text).fixedSize()
                 }
                 .font(.footnote)
                 .frame(minHeight: 44)

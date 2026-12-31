@@ -19,6 +19,7 @@ struct NicoPlayerApp: App {
     @State private var mylists = MylistStore()
     @State private var mini = MiniPlayerStore()
     @State private var network = NetworkStatus()
+    @State private var progress = WatchProgressStore()
     /// マイページのタブに出す、自分のアイコン。
     @State private var avatar: UIImage?
     @Environment(\.scenePhase) private var scenePhase
@@ -85,6 +86,7 @@ struct NicoPlayerApp: App {
             .environment(mylists)
             .environment(mini)
             .environment(network)
+            .environment(progress)
             .tint(settings.accentColor)
             .environment(\.locale, Locale(identifier: "ja_JP"))
             .task {

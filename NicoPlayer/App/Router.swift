@@ -94,18 +94,36 @@ enum Route: Hashable {
     case appSettings
 }
 
-/// 連続再生の並び(マイリスト、シリーズ)。
+/// 開いた動画の前後に並ぶ動画(マイリスト、シリーズ、ランキング、検索結果など)。
 struct PlaybackQueue: Hashable {
-    var title: String
-    var ids: [VideoID]
+    struct Item: Hashable, Identifiable {
+        var id: VideoID
+        var title: String
+        var thumbnailURL: URL?
+        var duration: Int
+    }
 
-    func video(_ step: Int, from id: VideoID) -> VideoID? {
-        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + step) else { return nil }
-        return ids[index + step]
+    var title: String
+    var items: [Item]
+    /// 「連続再生」で始めたか。falseなら一覧から開いただけなので、終わったあと次へ進むかは設定に従う。
+    var isContinuous: Bool
+
+    init(title: String, videos: [VideoSummary], isContinuous: Bool) {
+        self.title = title
+        self.isContinuous = isContinuous
+        var known = Set<VideoID>()
+        items = videos.filter { known.insert($0.id).inserted }.map {
+            Item(id: $0.id, title: $0.title, thumbnailURL: $0.thumbnailURL, duration: $0.duration)
+        }
+    }
+
+    func item(_ step: Int, from id: VideoID) -> Item? {
+        guard let index = items.firstIndex(where: { $0.id == id }), items.indices.contains(index + step) else { return nil }
+        return items[index + step]
     }
 }
 
-/// 連続再生で開く動画。
+/// 並びの中の1本を開くときの行き先。
 struct QueuedVideo: Hashable {
     var id: VideoID
     var queue: PlaybackQueue

@@ -20,6 +20,7 @@ struct UserPageView: View {
     private var shown: NicoUser { profile ?? user }
 
     var body: some View {
+        let queue = PlaybackQueue(title: "\(shown.nickname)の投稿動画", videos: videos, isContinuous: false)
         List {
             Section {
                 HStack(spacing: 14) {
@@ -43,7 +44,7 @@ struct UserPageView: View {
 
             Section {
                 ForEach(videos) { video in
-                    NavigationLink(value: video.id) { VideoRow(video: video) }
+                    VideoLink(id: video.id, queue: queue) { VideoRow(video: video) }
                         .onAppear {
                             if video.id == videos.last?.id { Task { await loadNext() } }
                         }

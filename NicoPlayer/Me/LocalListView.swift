@@ -36,8 +36,10 @@ struct LocalListView: View {
                 .listRowSeparator(.hidden)
             }
 
+            let queue = PlaybackQueue(title: group.map(library.displayName) ?? "ローカルリスト",
+                                      videos: shown.map(\.video), isContinuous: false)
             ForEach(shown) { item in
-                NavigationLink(value: item.video.id) { VideoRow(video: item.video) }
+                VideoLink(id: item.video.id, queue: queue) { VideoRow(video: item.video) }
                     .swipeActions {
                         Button("削除", role: .destructive) { library.remove([item.id]) }
                     }

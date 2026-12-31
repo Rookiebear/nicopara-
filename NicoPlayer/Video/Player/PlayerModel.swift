@@ -18,6 +18,9 @@ final class PlayerModel {
     var loops = false
     /// Called when the video plays to its end without looping (for 自动播放下一个).
     @ObservationIgnored var onEnded: (() -> Void)?
+    /// 見ている位置と長さを、5秒進むごとと、止まったときに知らせる。
+    @ObservationIgnored var onProgress: ((Double, Double) -> Void)?
+    @ObservationIgnored private var reportedTime: Double = 0
     /// Picture in picture, once the inline picture layer exists.
     private(set) var isPictureInPicturePossible = false
     @ObservationIgnored private var pictureInPicture: AVPictureInPictureController?
@@ -119,6 +122,7 @@ final class PlayerModel {
     }
 
     private func ended() {
+        onProgress?(duration, duration)
         if loops {
             seek(to: 0)
             play()
@@ -164,12 +168,21 @@ final class PlayerModel {
     private func tick(_ time: CMTime) {
         guard !isScrubbing, time.seconds.isFinite else { return }
         currentTime = time.seconds
+        if abs(currentTime - reportedTime) >= 5 { reportProgress() }
+    }
+
+    private func reportProgress() {
+        reportedTime = currentTime
+        onProgress?(currentTime, duration)
     }
 
     private func update(_ status: AVPlayer.TimeControlStatus) {
         isPlaying = status != .paused
         isBuffering = status == .waitingToPlayAtSpecifiedRate
-        if status == .paused { isBoosted = false }
+        if status == .paused {
+            isBoosted = false
+            reportProgress()
+        }
     }
 
     /// Includes the last error-log entry (often an HTTP status) to make device reports useful.

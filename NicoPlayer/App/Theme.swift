@@ -31,7 +31,6 @@ enum Theme {
         switch rank {
         case 1: adaptive(dark: 0xD8B854, light: rgb(0x8A6D1B))
         case 2: adaptive(dark: 0x7898B4, light: rgb(0x4F6F8C))
-        case 3: adaptive(dark: 0xC08A60, light: rgb(0x8C5A32))
         default: secondaryText
         }
     }

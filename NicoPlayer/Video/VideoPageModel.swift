@@ -45,6 +45,7 @@ final class VideoPageModel {
     /// The login the watch data was loaded with; reload when it changes.
     private var loadedSession: String?
     private var hasLoaded = false
+    @ObservationIgnored private var progress: WatchProgressStore?
 
     /// 「最後まで再生した」を見張るための値。別のモデルに替わったときと区別する。
     struct EndMark: Equatable {
@@ -102,7 +103,9 @@ final class VideoPageModel {
     }
 
     /// 設定に従って読み込む。動画ページと小さいプレイヤーで共通。
-    func load(_ client: NicoClient, settings: AppSettings, network: NetworkStatus, autoplay: Bool) async {
+    func load(_ client: NicoClient, settings: AppSettings, network: NetworkStatus, progress: WatchProgressStore,
+              autoplay: Bool) async {
+        self.progress = progress
         boostRate = Float(settings.boostRate)
         loops = settings.loopPlayback
         await load(client, autoplay: autoplay,
@@ -137,7 +140,11 @@ final class VideoPageModel {
             model.boostRate = boostRate
             model.loops = loops
             model.onEnded = { [weak self] in self?.endedCount += 1 }
-            model.load(playback.url, cookies: playback.httpCookies, startAt: PlaybackHandoff.take(for: id) ?? 0)
+            model.onProgress = { [id = self.id, weak progress = self.progress] position, duration in
+                progress?.record(id, position: position, duration: duration)
+            }
+            model.load(playback.url, cookies: playback.httpCookies,
+                       startAt: PlaybackHandoff.take(for: id) ?? progress?.resumePosition(for: id) ?? 0)
             player = model
             playError = nil
             // As the site's player does: count the view and add it to the account's history.

@@ -53,11 +53,21 @@ struct VideoRow: View {
 struct VideoListRow: View {
     let video: VideoSummary
     var memo: String?
+    var queue: PlaybackQueue?
+    /// 投稿者のアイコンと名前の段を出す(視聴履歴)。
+    var showsOwner = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 VideoRow(video: video)
+                if showsOwner, let name = video.ownerName {
+                    HStack(spacing: 8) {
+                        UserIcon(url: video.ownerIconURL, size: 24)
+                        Text(verbatim: name).font(.footnote).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                    }
+                    .padding(.top, 4)
+                }
                 if let memo {
                     Text(verbatim: memo).font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
@@ -65,7 +75,7 @@ struct VideoListRow: View {
             VideoMenu(video: video)
         }
         .background {
-            NavigationLink(value: video.id) { EmptyView() }.opacity(0)
+            VideoLink(id: video.id, queue: queue) { EmptyView() }.opacity(0)
         }
         .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0))
         .listRowBackground(Theme.background)

@@ -129,6 +129,15 @@ struct LiveM11Tests {
         #expect(DanmakuFilter.forList(comments, options).count == 5)
     }
 
+    @Test func hidesUsersBlockedOnThisDevice() {
+        let comments = [comment("1", 0, "a", user: "x"), comment("2", 0, "b", user: "y"), comment("3", 0, "c", user: "")]
+        var options = DanmakuFilterOptions()
+        // 空のIDを登録しても、IDのないコメントは隠さない。
+        options.ngUserIDs = ["y", ""]
+        #expect(DanmakuFilter.forList(comments, options).map(\.id) == ["1", "3"])
+        #expect(DanmakuFilter.forOverlay(comments, options).comments.map(\.id) == ["1", "3"])
+    }
+
     @Test func mergesDuplicates() {
         let comments = [comment("1", 0, "888"), comment("2", 1000, "888"), comment("3", 2000, "888"),
                         comment("4", 9000, "888"), comment("5", 9500, "w")]

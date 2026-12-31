@@ -182,6 +182,11 @@ struct DanmakuSettingsForm: View {
                 } label: {
                     LabeledContent("NGワード") { Text(verbatim: "\(settings.ngWords.count)") }
                 }
+                NavigationLink {
+                    NGUsersView()
+                } label: {
+                    LabeledContent("NGユーザー") { Text(verbatim: "\(settings.ngUsers.count)") }
+                }
                 Toggle("アカウントのNG設定を使う", isOn: $settings.syncAccountNG)
             }
         }
@@ -202,6 +207,34 @@ struct DanmakuSettingsForm: View {
     }
 }
 
+/// 端末内でNGにしたユーザーの一覧と解除。追加はコメント一覧の長押しから行う。
+private struct NGUsersView: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        List {
+            Section {
+                if settings.ngUsers.isEmpty {
+                    Text("NGにしたユーザーはいません").foregroundStyle(.secondary)
+                }
+                ForEach(settings.ngUsers) { user in
+                    HStack {
+                        Text(verbatim: "「\(user.sample)」").lineLimit(2)
+                        Spacer()
+                        Button("解除") { settings.ngUsers.removeAll { $0.id == user.id } }
+                            .buttonStyle(.borderless)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                }
+            } footer: {
+                Text("コメントの一覧で行を長押しすると追加できます。名前は公開されていないため、追加したときのコメントを表示しています。この端末だけに保存します。")
+            }
+        }
+        .navigationTitle("NGユーザー")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// 端末内のNGワードの追加、一覧、削除。
 private struct NGWordsView: View {
     @Environment(AppSettings.self) private var settings
@@ -210,11 +243,7 @@ private struct NGWordsView: View {
 
     private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// 大文字と小文字、全角と半角だけが違う言葉は、同じものとして扱う。
-    private var isDuplicate: Bool {
-        let folded = DanmakuFilter.folded(draft)
-        return settings.ngWords.contains { DanmakuFilter.folded($0) == folded }
-    }
+    private var isDuplicate: Bool { settings.hasNGWord(draft) }
 
     var body: some View {
         List {
@@ -262,7 +291,7 @@ private struct NGWordsView: View {
 
     private func add() {
         guard !trimmed.isEmpty, !isDuplicate else { return }
-        settings.ngWords.append(trimmed)
+        settings.addNGWord(trimmed)
         draft = ""
         isEditing = true
     }

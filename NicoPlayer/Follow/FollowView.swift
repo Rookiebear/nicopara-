@@ -28,9 +28,9 @@ struct FollowView: View {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                 followingBar
                 kindBar
-                ForEach(days) { day in
+                ForEach(DayGroup.split(timeline.items) { $0.postedAt }) { day in
                     Section {
-                        ForEach(day.uploads) { upload in
+                        ForEach(day.items) { upload in
                             FollowUploadRow(upload: upload, isUnread: store.isUnread(upload))
                                 .onAppear {
                                     if upload.id == timeline.items.last?.id {
@@ -39,7 +39,7 @@ struct FollowView: View {
                                 }
                         }
                     } header: {
-                        dayHeader(day.date)
+                        DayHeader(date: day.date)
                     }
                 }
                 ListFooter(state: timeline, empty: "フォロー中の投稿者の新着はありません")
@@ -119,49 +119,6 @@ struct FollowView: View {
         .frame(minHeight: 76)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 12)
-    }
-
-    // MARK: 日付ごとの区切り
-
-    private struct Day: Identifiable {
-        var date: Date
-        var uploads: [FollowUpload]
-        var id: Date { date }
-    }
-
-    /// 新着は新しい順に届くので、同じ日のものを1つにまとめる。日時のない投稿は直前の日に入れる。
-    private var days: [Day] {
-        let calendar = Calendar.current
-        var result: [Day] = []
-        for upload in timeline.items {
-            let date = upload.postedAt.map(calendar.startOfDay(for:)) ?? result.last?.date ?? .distantPast
-            if let index = result.firstIndex(where: { $0.date == date }) {
-                result[index].uploads.append(upload)
-            } else {
-                result.append(Day(date: date, uploads: [upload]))
-            }
-        }
-        return result
-    }
-
-    private func dayHeader(_ date: Date) -> some View {
-        Group {
-            if Calendar.current.isDateInToday(date) {
-                Text("今日")
-            } else if Calendar.current.isDateInYesterday(date) {
-                Text("昨日")
-            } else if date == .distantPast {
-                Text("以前")
-            } else {
-                Text(date, format: .dateTime.month().day().weekday())
-            }
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(Theme.text)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .padding(.horizontal, 16)
-        .background(Theme.surface)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -298,6 +255,9 @@ private struct FollowUploadRow: View {
                         if let duration = upload.duration {
                             DurationBadge(seconds: duration)
                         }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if let video = upload.videoID { WatchedLine(id: video) }
                     }
                     .clipped()
             }

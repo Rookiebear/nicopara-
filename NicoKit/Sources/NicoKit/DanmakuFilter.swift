@@ -39,6 +39,8 @@ public struct DanmakuFilterOptions: Sendable, Equatable {
     public var ngWords: [String] = [] {
         didSet { foldedWords = ngWords.map(DanmakuFilter.folded).filter { !$0.isEmpty } }
     }
+    /// 端末内で非表示にした、コメントの投稿者のID(`NicoComment.userID`)。
+    public var ngUserIDs: Set<String> = []
     /// 比べる形にそろえた `ngWords`。コメントごとに作り直さないよう、先に作っておく。
     private(set) var foldedWords: [String] = []
 
@@ -81,6 +83,7 @@ public enum DanmakuFilter {
         if let threshold = options.ngLevel.threshold, comment.score <= threshold { return false }
         if options.hideEasy && comment.fork == "easy" { return false }
         if options.hideOwner && comment.fork == "owner" { return false }
+        if !comment.userID.isEmpty, options.ngUserIDs.contains(comment.userID) { return false }
         for item in options.ng {
             switch item.kind {
             case .word: if comment.body.localizedCaseInsensitiveContains(item.value) { return false }

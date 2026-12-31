@@ -30,6 +30,8 @@ final class AppSettings {
     var ngLevel: NGLevel { didSet { save(ngLevel.rawValue, "ngLevel") } }
     /// 端末内のNGワード。追加した順。
     var ngWords: [String] { didSet { save(ngWords, "ngWords") } }
+    /// 端末内でNGにしたユーザー。追加した順。アカウントのNG設定とは別に持つ。
+    var ngUsers: [NGUser] { didSet { save((try? JSONEncoder().encode(ngUsers)) ?? Data(), "ngUsers") } }
     var syncAccountNG: Bool { didSet { save(syncAccountNG, "syncAccountNG") } }
 
     // MARK: 播放
@@ -91,6 +93,7 @@ final class AppSettings {
         countDuplicates = defaults.bool(forKey: "countDuplicates")
         ngLevel = NGLevel(rawValue: defaults.string(forKey: "ngLevel") ?? "") ?? .medium
         ngWords = defaults.stringArray(forKey: "ngWords") ?? []
+        ngUsers = defaults.data(forKey: "ngUsers").flatMap { try? JSONDecoder().decode([NGUser].self, from: $0) } ?? []
         syncAccountNG = defaults.bool(forKey: "syncAccountNG")
         autoplay = defaults.bool(forKey: "autoplay")
         boostRate = defaults.double(forKey: "boostRate")
@@ -108,6 +111,24 @@ final class AppSettings {
     }
 
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
+
+    /// 大文字と小文字、全角と半角だけが違う言葉は、同じものとして扱う。
+    func hasNGWord(_ word: String) -> Bool {
+        let folded = DanmakuFilter.folded(word)
+        return ngWords.contains { DanmakuFilter.folded($0) == folded }
+    }
+
+    /// 空の言葉と、すでにある言葉は加えない。
+    func addNGWord(_ word: String) {
+        let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !hasNGWord(trimmed) else { return }
+        ngWords.append(trimmed)
+    }
+
+    func addNGUser(_ id: String, sample: String) {
+        guard !id.isEmpty, !ngUsers.contains(where: { $0.id == id }) else { return }
+        ngUsers.append(NGUser(id: id, sample: sample))
+    }
 
     var danmaku: DanmakuSettings {
         DanmakuSettings(opacity: danmakuOpacity, scale: danmakuScale, maxOnScreen: danmakuMaxOnScreen,
@@ -134,6 +155,7 @@ final class AppSettings {
         options.countDuplicates = countDuplicates
         options.ng = syncAccountNG ? ng : []
         options.ngWords = ngWords
+        options.ngUserIDs = Set(ngUsers.map(\.id))
         return options
     }
 
@@ -159,6 +181,12 @@ final class AppSettings {
         }
         return selection
     }
+}
+
+/// 端末内でNGにしたユーザー。IDは匿名の文字列で見分けられないので、選んだコメントを一緒に残す。
+struct NGUser: Codable, Hashable, Identifiable {
+    var id: String
+    var sample: String
 }
 
 extension Color {

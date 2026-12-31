@@ -325,12 +325,16 @@ struct SearchResultsView: View {
     @State private var error: String?
     @State private var showingFilters = false
     @State private var loadedKey: TaskKey?
+    @State private var isPreparing = false
+    @Environment(Router.self) private var router
+    @Environment(\.currentTab) private var currentTab
 
     init(initial: SearchQuery) {
         _query = State(initialValue: initial)
     }
 
     var body: some View {
+        let queue = PlaybackQueue(title: queueTitle, videos: videos, isContinuous: false)
         VStack(spacing: 0) {
             resultBar
             List {
@@ -340,7 +344,7 @@ struct SearchResultsView: View {
                         .listRowBackground(Theme.background)
                 }
                 ForEach(videos) { video in
-                    VideoListRow(video: video)
+                    VideoListRow(video: video, queue: queue)
                         .onAppear {
                             if video.id == videos.last?.id { Task { await loadNext() } }
                         }
@@ -389,7 +393,26 @@ struct SearchResultsView: View {
         var loggedIn: Bool
     }
 
-    /// 件数、並べ替え、絞り込み。
+    private var queueTitle: String { "「\(query.text)」の検索結果" }
+
+    /// 100件ほど読んでから、今の並び順で先頭から続けて再生する。
+    private func playAll() async {
+        isPreparing = true
+        defer { isPreparing = false }
+        let key = loadedKey
+        while videos.count < 100, lastPage?.canLoadMore == true {
+            while isLoading { try? await Task.sleep(for: .milliseconds(100)) }
+            let count = videos.count
+            await loadNext()
+            if videos.count == count { break }
+        }
+        // 待っている間に条件が変わったら、始めない。
+        guard key == loadedKey, let first = videos.first else { return }
+        router.push(QueuedVideo(id: first.id, queue: PlaybackQueue(title: queueTitle, videos: videos, isContinuous: true)),
+                    in: currentTab)
+    }
+
+    /// 件数、並べ替え、絞り込み、連続再生。
     private var resultBar: some View {
         HStack(spacing: 0) {
             if let lastPage {
@@ -427,6 +450,20 @@ struct SearchResultsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(query.hasFilters ? "絞り込み（適用中）" : "絞り込み")
+            Button { Task { await playAll() } } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "play.square.stack").font(.subheadline)
+                    Text("連続再生").font(.footnote).lineLimit(1).fixedSize()
+                }
+                .foregroundStyle(Theme.text)
+                .opacity(isPreparing ? 0 : 1)
+                .overlay { if isPreparing { ProgressView() } }
+                .padding(.horizontal, 8)
+                .frame(minWidth: 64, minHeight: 48)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(videos.isEmpty || isPreparing)
         }
         .padding(.leading, 16)
         .padding(.trailing, 4)

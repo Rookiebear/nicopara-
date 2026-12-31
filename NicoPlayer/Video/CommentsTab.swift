@@ -1,5 +1,6 @@
 import NicoKit
 import SwiftUI
+import UIKit
 
 /// コメントの一覧。映像の下を覆うシートで、行を押すとその場面へ移る。
 /// With 沉浸式翻译 on, each danmaku gets its translation underneath, fetched on demand for the
@@ -20,6 +21,9 @@ struct CommentsPanel: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TranslationStore.self) private var translator
     @State private var sort = Sort.timeline
+    /// NGワードに追加する前に、短く直せるようにする。
+    @State private var ngDraft = ""
+    @State private var isAddingNGWord = false
 
     private var sorted: [NicoComment] {
         switch sort {
@@ -39,6 +43,7 @@ struct CommentsPanel: View {
                         CommentRow(comment: comment, translation: translation(of: comment))
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { menu(for: comment) }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(CommentRow.background(nicoru: comment.nicoruCount))
                     .onAppear { translateAround(index, in: shown) }
@@ -60,6 +65,27 @@ struct CommentsPanel: View {
         }
         .background(Theme.background)
         .accessibilityAction(.escape) { onClose() }
+        .alert("NGワードに追加", isPresented: $isAddingNGWord) {
+            TextField("NGワード", text: $ngDraft)
+            Button("追加") { settings.addNGWord(ngDraft) }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("この言葉を含むコメントを隠します。必要な部分だけに短くできます。")
+        }
+    }
+
+    /// 行を長押ししたときの操作。NGはどちらも端末の中だけに保存し、アカウントの設定は変えない。
+    @ViewBuilder private func menu(for comment: NicoComment) -> some View {
+        Button("コピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = comment.body }
+        Button("NGワードに追加", systemImage: "text.badge.xmark") {
+            ngDraft = comment.body
+            isAddingNGWord = true
+        }
+        if !comment.userID.isEmpty, comment.fork != "owner" {
+            Button("このユーザーをNGに追加", systemImage: "person.slash", role: .destructive) {
+                settings.addNGUser(comment.userID, sample: comment.body)
+            }
+        }
     }
 
     /// つまみ、件数、並べ替え、閉じるボタン。ここを下へ引いても閉じる。
@@ -178,12 +204,13 @@ struct SeriesView: View {
     @State private var error: String?
 
     var body: some View {
+        let queue = PlaybackQueue(title: series.title, videos: entries.map(\.video), isContinuous: false)
         List {
             if let lastPage {
                 Text("全 \(lastPage.totalCount) 本").font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(entries) { entry in
-                NavigationLink(value: entry.video.id) {
+                VideoLink(id: entry.video.id, queue: queue) {
                     HStack(alignment: .top, spacing: 8) {
                         Text("\(entry.order)")
                             .font(.caption.monospacedDigit())
@@ -225,10 +252,9 @@ struct SeriesView: View {
             await loadNext()
             if entries.count == count { break }
         }
-        var ids: [VideoID] = []
-        for entry in entries where !ids.contains(entry.video.id) { ids.append(entry.video.id) }
-        guard let start = current.flatMap({ ids.contains($0) ? $0 : nil }) ?? ids.first else { return }
-        router.push(QueuedVideo(id: start, queue: PlaybackQueue(title: series.title, ids: ids)), in: currentTab)
+        let queue = PlaybackQueue(title: series.title, videos: entries.map(\.video), isContinuous: true)
+        guard let start = queue.items.first(where: { $0.id == current }) ?? queue.items.first else { return }
+        router.push(QueuedVideo(id: start.id, queue: queue), in: currentTab)
     }
 
     private func loadNext() async {
