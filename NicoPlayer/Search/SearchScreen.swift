@@ -1,16 +1,35 @@
 import NicoKit
 import SwiftUI
 
-/// 検索タブ。検索する前は保存した検索と履歴を、検索したあとは結果を出す。
+/// 検索タブ。最初の画面は保存した検索と履歴、`submitted` があれば、その結果を出す。
+/// 検索するたびに結果の画面を積むので、左端からのスワイプで一つ前の結果に戻れる。
 /// 動画のリンクや `sm…` の番号を入れると、その動画を開ける。
 struct SearchScreen: View {
     @Environment(Router.self) private var router
     @Environment(SearchHistoryStore.self) private var history
     @Environment(\.currentTab) private var currentTab
-    @State private var text = ""
-    @State private var mode = SearchQuery.Mode.keyword
-    @State private var submitted: SearchQuery?
+    @Environment(\.dismiss) private var dismiss
+    private let submitted: SearchQuery?
+    @State private var text: String
+    @State private var mode: SearchQuery.Mode
+    /// 検索タブで、この画面が何枚目か。
+    @State private var level: Int?
     @FocusState private var isEditing: Bool
+
+    /// 中身を残しておく、手前の画面の枚数。
+    private static let keptPages = 10
+
+    /// 何枚も検索を重ねて、ずっと奥に隠れた画面か。
+    private var isFarBehind: Bool {
+        guard let level else { return false }
+        return router.searchPath.count - level > Self.keptPages
+    }
+
+    init(submitted: SearchQuery? = nil) {
+        self.submitted = submitted
+        _text = State(initialValue: submitted?.text ?? "")
+        _mode = State(initialValue: submitted?.mode ?? .keyword)
+    }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -41,15 +60,17 @@ struct SearchScreen: View {
                         .padding(.horizontal, 16)
                 }
             }
-            Group {
-                if isEditing, !trimmed.isEmpty, linkedVideo == nil, linkedMylist == nil {
-                    SuggestionList(typed: trimmed, onSelect: submit) { text = $0 }
+            ZStack {
+                // 入力の途中でも結果は残しておき、やめたときや戻ってきたときに同じ位置から見られるようにする。
+                if isFarBehind {
+                    // 重ねすぎて重くならないよう、奥の結果は片付ける。近くまで戻ると読み直す。
+                    Color.clear
                 } else if let submitted {
-                    SearchResultsView(initial: submitted)
-                        .id(submitted) // 検索し直したら、結果もページも最初から
+                    SearchResultsView(initial: submitted).accessibilityHidden(isEditing)
                 } else {
                     SearchHistoryList { run($0) }
                 }
+                if isEditing { typingHelp }
             }
             .frame(maxHeight: .infinity)
         }
@@ -59,15 +80,26 @@ struct SearchScreen: View {
         }
         .navigationTitle("検索")
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear { if level == nil { level = router.searchPath.count } }
+    }
+
+    /// 入力の途中に、結果や履歴の上に重ねる一覧。何も打っていなければ履歴、打っていれば予測候補。
+    @ViewBuilder private var typingHelp: some View {
+        if trimmed.isEmpty {
+            if submitted != nil {
+                SearchHistoryList { run($0) }.background(Theme.background)
+            }
+        } else if linkedVideo == nil, linkedMylist == nil {
+            SuggestionList(typed: trimmed, onSelect: submit) { text = $0 }.background(Theme.background)
+        }
     }
 
     private var searchField: some View {
         HStack(spacing: 12) {
             if submitted != nil || isEditing {
                 Button {
-                    isEditing = false
-                    submitted = nil
-                    text = ""
+                    // 入力の途中なら入力をやめるだけ、そうでなければ一つ前の画面へ戻る。
+                    if isEditing { stopTyping() } else { dismiss() }
                 } label: {
                     Image(systemName: "chevron.left").font(.headline).frame(width: 44, height: 44).contentShape(.circle)
                 }
@@ -143,15 +175,25 @@ struct SearchScreen: View {
 
     private func submit(_ words: String) {
         guard !words.isEmpty else { return }
-        run(SearchOptions.query(mode: mode, text: words))
+        // 今出ている結果と同じ検索なら、画面を増やさない。
+        if let submitted, submitted.text == words, submitted.mode == mode {
+            stopTyping()
+        } else {
+            run(SearchOptions.query(mode: mode, text: words))
+        }
     }
 
     private func run(_ query: SearchQuery) {
-        text = query.text
-        mode = query.mode
-        submitted = query
-        isEditing = false
         history.record(query)
+        router.push(query, in: currentTab)
+        stopTyping()
+    }
+
+    /// 入力をやめ、検索欄をこの画面の検索語に戻す。
+    private func stopTyping() {
+        isEditing = false
+        text = submitted?.text ?? ""
+        mode = submitted?.mode ?? mode
     }
 
     private func open(_ mylist: Mylist) {

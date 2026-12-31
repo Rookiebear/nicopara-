@@ -135,17 +135,29 @@ extension EnvironmentValues {
     @Entry var currentTab: Router.Tab = .feed
 }
 
+/// 検索結果の行き先。検索タブでは、続けて検索できるように検索欄を付ける。
+private struct SearchDestination: View {
+    let query: SearchQuery
+    @Environment(\.currentTab) private var currentTab
+
+    var body: some View {
+        if currentTab == .search {
+            SearchScreen(submitted: query)
+        } else {
+            SearchResultsView(initial: query)
+                .navigationTitle(query.mode == .tag ? "#\(query.text)" : query.text)
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 extension View {
     /// Where links inside any tab lead.
     func nicoDestinations() -> some View {
         navigationDestination(for: VideoID.self) { VideoPage(id: $0) }
             .navigationDestination(for: QueuedVideo.self) { VideoPage(id: $0.id, queue: $0.queue) }
             .navigationDestination(for: NicoUser.self) { UserPageView(user: $0) }
-            .navigationDestination(for: SearchQuery.self) { query in
-                SearchResultsView(initial: query)
-                    .navigationTitle(query.mode == .tag ? "#\(query.text)" : query.text)
-                    .navigationBarTitleDisplayMode(.inline)
-            }
+            .navigationDestination(for: SearchQuery.self) { SearchDestination(query: $0) }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .watchLater: WatchLaterView()
