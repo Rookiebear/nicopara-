@@ -29,7 +29,7 @@ final class Router {
     }
 
     /// 各タブで、何枚目が動画ページか。続けて開いた動画ページを、まとめて閉じるために使う。
-    @ObservationIgnored private var videoLevels: [Tab: Set<Int>] = [:]
+    private var videoLevels: [Tab: Set<Int>] = [:]
 
     /// 動画ページが初めて表示されたときに呼ぶ。何枚目かを返す。
     func noteVideo(in tab: Tab) -> Int {
@@ -162,26 +162,32 @@ private struct SearchDestination: View {
 }
 
 extension View {
+    /// 下部タブを出す。動画ページから開いた画面では、はっきり指定しないと隠れたままになる。
+    fileprivate func showsTabBar() -> some View { toolbar(.visible, for: .tabBar) }
+
     /// Where links inside any tab lead.
     func nicoDestinations() -> some View {
         navigationDestination(for: VideoID.self) { VideoPage(id: $0) }
             .navigationDestination(for: QueuedVideo.self) { VideoPage(id: $0.id, queue: $0.queue) }
-            .navigationDestination(for: NicoUser.self) { UserPageView(user: $0) }
-            .navigationDestination(for: SearchQuery.self) { SearchDestination(query: $0) }
+            .navigationDestination(for: NicoUser.self) { UserPageView(user: $0).showsTabBar() }
+            .navigationDestination(for: SearchQuery.self) { SearchDestination(query: $0).showsTabBar() }
             .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .watchLater: WatchLaterView()
-                case .history: HistoryView()
-                case .localList: LocalListView()
-                case .following: FollowingListView()
-                case .mylists: MyMylistsView()
-                case .uploads: UploadsView()
-                case .mylist(let mylist, let isOwn): MylistView(mylist: mylist, isOwn: isOwn)
-                case .series(let series, let current): SeriesView(series: series, current: current)
-                case .genreRanking(let key, let label): GenreRankingPage(key: key, label: label)
-                case .accountSettings: AccountSettingsView()
-                case .appSettings: AppSettingsView()
+                Group {
+                    switch route {
+                    case .watchLater: WatchLaterView()
+                    case .history: HistoryView()
+                    case .localList: LocalListView()
+                    case .following: FollowingListView()
+                    case .mylists: MyMylistsView()
+                    case .uploads: UploadsView()
+                    case .mylist(let mylist, let isOwn): MylistView(mylist: mylist, isOwn: isOwn)
+                    case .series(let series, let current): SeriesView(series: series, current: current)
+                    case .genreRanking(let key, let label): GenreRankingPage(key: key, label: label)
+                    case .accountSettings: AccountSettingsView()
+                    case .appSettings: AppSettingsView()
+                    }
                 }
+                .showsTabBar()
             }
     }
 }

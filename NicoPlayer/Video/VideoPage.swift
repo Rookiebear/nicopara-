@@ -46,7 +46,8 @@ struct VideoPage: View {
         .onAppear { if level == nil { level = router.noteVideo(in: currentTab) } }
         .onChange(of: isCovered) { if isCovered { keepWatching() } }
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
+        // 下部タブを隠すのは動画ページだけ。上に別の画面が重なったら出す。
+        .toolbar(isCovered && !router.isVideoOnTop(in: currentTab) ? .visible : .hidden, for: .tabBar)
         // Only our own close button: never the system back button (search used to leave it showing).
         .navigationBarBackButtonHidden(true)
         .task(id: LoadKey(video: page.id, session: account.client.userSession)) {

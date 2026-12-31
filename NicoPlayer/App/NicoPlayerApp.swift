@@ -62,6 +62,8 @@ struct NicoPlayerApp: App {
                     }
                 }
             }
+            // スクロールしても、下部タブを縮めない。
+            .tabBarMinimizeBehavior(.never)
             // 听视频: the page full screen; when closed while playing, a small bar above the tabs.
             .overlay(alignment: .bottom) {
                 ListenMiniBar().padding(.bottom, 74)
