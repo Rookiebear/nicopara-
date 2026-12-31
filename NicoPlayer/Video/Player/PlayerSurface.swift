@@ -594,7 +594,8 @@ private struct PlayerSeekBar: View {
                 Rectangle().fill(Theme.seekBar).frame(width: width * played, height: 4)
                 Circle().fill(Theme.seekBar)
                     .frame(width: 16, height: 16)
-                    .offset(x: min(max(width * played - 8, 0), max(width - 16, 0)))
+                    // 丸(16)の中心を、線(4)の中心に合わせる。下の6は映像の外にはみ出す。
+                    .offset(x: min(max(width * played - 8, 0), max(width - 16, 0)), y: 6)
             }
             .contentShape(.rect)
             .gesture(
