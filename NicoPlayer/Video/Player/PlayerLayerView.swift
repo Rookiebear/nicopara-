@@ -37,7 +37,8 @@ struct PlayerLayerView: UIViewRepresentable {
 /// Touch handling on top of the video, with UIKit recognizers so the gestures don't fight:
 /// single tap (shows / hides controls, waits for a double tap to fail), double tap
 /// (play / pause), long press (speed-up while held), and pan: horizontal seeks, vertical
-/// adjusts brightness (left half) / volume (right half).
+/// adjusts brightness (left half) / volume (right half). With `onPull` set, dragging down
+/// pulls the picture itself instead (動画を小さくする操作).
 struct GestureSurface: UIViewRepresentable {
     enum PanKind { case seek, brightness, volume }
 
@@ -48,10 +49,21 @@ struct GestureSurface: UIViewRepresentable {
         var progress: Double?
     }
 
+    struct Pull {
+        enum Phase { case changed, ended, cancelled }
+
+        var phase: Phase
+        var translation: CGSize
+        /// 1秒あたりの移動量。
+        var velocity: CGSize
+    }
+
     var onSingleTap: () -> Void
     var onDoubleTap: () -> Void
     var onLongPress: (_ began: Bool) -> Void
     var onPan: (PanUpdate) -> Void
+    /// 下へ引っ張る操作。縦向きの動画ページだけで使う。
+    var onPull: ((Pull) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -83,6 +95,7 @@ struct GestureSurface: UIViewRepresentable {
     final class Coordinator: NSObject {
         var surface: GestureSurface?
         private var kind: PanKind = .seek
+        private var isPulling = false
 
         @objc func singleTapped() { surface?.onSingleTap() }
         @objc func doubleTapped() { surface?.onDoubleTap() }
@@ -97,6 +110,14 @@ struct GestureSurface: UIViewRepresentable {
 
         @objc func panned(_ recognizer: UIPanGestureRecognizer) {
             guard let view = recognizer.view, view.bounds.width > 0, view.bounds.height > 0 else { return }
+            if recognizer.state == .began {
+                let velocity = recognizer.velocity(in: view)
+                isPulling = surface?.onPull != nil && velocity.y > abs(velocity.x)
+            }
+            if isPulling {
+                pulled(recognizer)
+                return
+            }
             let translation = recognizer.translation(in: view)
             switch recognizer.state {
             case .began:
@@ -115,6 +136,22 @@ struct GestureSurface: UIViewRepresentable {
             default:
                 surface?.onPan(PanUpdate(kind: kind, progress: nil))
             }
+        }
+
+        private func pulled(_ recognizer: UIPanGestureRecognizer) {
+            // 映像そのものが指に付いて動くので、動かないウインドウの座標で測る。
+            let window = recognizer.view?.window
+            let translation = recognizer.translation(in: window)
+            let velocity = recognizer.velocity(in: window)
+            let phase: Pull.Phase = switch recognizer.state {
+            case .began, .changed: .changed
+            case .ended: .ended
+            default: .cancelled
+            }
+            surface?.onPull?(Pull(phase: phase,
+                                  translation: CGSize(width: translation.x, height: translation.y),
+                                  velocity: CGSize(width: velocity.x, height: velocity.y)))
+            if phase != .changed { isPulling = false }
         }
     }
 }

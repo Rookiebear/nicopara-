@@ -16,6 +16,7 @@ struct PlayerQualityOptions {
 /// - single tap: show / hide the controls (they hide by themselves after 3 s of playback)
 /// - double tap: play / pause
 /// - long press: 2x (or 3x, 应用设置) while held, with a "2x 倍速中" pill
+/// - drag down (縦向きだけ): 小窓にする
 /// - drag left / right: seek; fullscreen also drag up / down: brightness (left) / volume (right)
 struct PlayerSurface: View {
     let model: PlayerModel
@@ -29,6 +30,8 @@ struct PlayerSurface: View {
     var quality = PlayerQualityOptions()
     /// 縦向きだけ: 左上の「閉じる」。操作ボタンと一緒に出る。
     var onBack: (() -> Void)?
+    /// 縦向きだけ: 映像を下へ引っ張る操作。nilなら何もしない。
+    var onPull: ((GestureSurface.Pull) -> Void)?
     /// 連続再生の前後の動画。移る先がなければnil。
     var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
@@ -67,7 +70,8 @@ struct PlayerSurface: View {
                     setControls(visible: true)
                 },
                 onLongPress: { began in began ? model.beginBoost() : model.endBoost() },
-                onPan: pan
+                onPan: pan,
+                onPull: onPull == nil ? nil : pull
             )
 
             if model.isBuffering && !model.isBoosted {
@@ -399,6 +403,12 @@ struct PlayerSurface: View {
             else { return }
             controlsVisible = false
         }
+    }
+
+    private func pull(_ update: GestureSurface.Pull) {
+        // 引っ張っている間は、操作ボタンを隠す。
+        if controlsVisible { setControls(visible: false) }
+        onPull?(update)
     }
 
     private func pan(_ update: GestureSurface.PanUpdate) {

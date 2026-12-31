@@ -85,6 +85,12 @@ final class VideoPageModel {
             if autoplay { await startPlayback(client) }
         }
 
+        // 読み込みの途中で小窓にしても、コメントなどの取得を続ける。
+        // (画面の `.task` は、ページを閉じると取り消される。)
+        await Task { await self.loadExtras(client, info, loadNG: loadNG) }.value
+    }
+
+    private func loadExtras(_ client: NicoClient, _ info: VideoInfo, loadNG: Bool) async {
         if loadNG, client.isLoggedIn {
             ngItems = (try? await client.ngSettings()) ?? []
         }
@@ -102,6 +108,23 @@ final class VideoPageModel {
         await load(client, autoplay: autoplay,
                    selection: { settings.defaultSelection(for: $0, isCellular: network.isCellular) },
                    loadNG: settings.syncAccountNG)
+    }
+
+    /// 映像に重ねるコメント。NGを除き、同じものをまとめる。動画ページと小窓で共通。
+    func danmaku(_ settings: AppSettings) -> (comments: [NicoComment], counts: [String: Int]) {
+        DanmakuFilter.forOverlay(comments, settings.filterOptions(ng: ngItems))
+    }
+
+    /// 上下に固定するコメントの翻訳(コメントのID → 訳文)。
+    func danmakuTranslations(_ settings: AppSettings, _ translator: TranslationStore) -> [String: String] {
+        guard settings.translationEnabled else { return [:] }
+        var result: [String: String] = [:]
+        for comment in comments where comment.position != .scroll {
+            if let text = translator.translation(of: comment.body, to: settings.translationTarget) {
+                result[comment.id] = text
+            }
+        }
+        return result
     }
 
     func startPlayback(_ client: NicoClient) async {

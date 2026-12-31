@@ -20,6 +20,7 @@ struct VideoPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingComments = false
     @State private var isFullscreen = false
+    @State private var pull = PullToMinimize()
 
     private let queue: PlaybackQueue?
 
@@ -31,8 +32,9 @@ struct VideoPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            playerArea
-            if let queue { queueBar(queue) }
+            // 引っ張ったとき、下の内容より手前に映像を出す。
+            playerArea.zIndex(1)
+            if let queue { queueBar(queue).modifier(PulledContent(pull: pull)) }
             ZStack {
                 VideoInfoTab(page: page, onShowComments: { setComments(visible: true) }, onGoHome: goHome)
                     .id(page.id)
@@ -46,8 +48,10 @@ struct VideoPage: View {
                 }
             }
             .clipped()
+            .modifier(PulledContent(pull: pull))
         }
         .background(Theme.background)
+        .onAppear { router.noteVideo(in: currentTab) }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         // Only our own close button: never the system back button (search used to leave it showing).
@@ -96,6 +100,7 @@ struct VideoPage: View {
                     danmakuTranslations: overlayTranslations,
                     quality: qualityOptions,
                     onBack: close,
+                    onPull: settings.miniPlayer ? pulled : nil,
                     onPrevious: step(-1), onNext: step(1),
                     onToggleFullscreen: toggleFullscreen
                 )
@@ -146,28 +151,50 @@ struct VideoPage: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .background(Color.black.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottomLeading) {
             if let failure = page.player?.failure {
                 Text(failure).font(.footnote).foregroundStyle(.white).padding(6)
                     .background(.red.opacity(0.8), in: .rect(cornerRadius: 6)).padding(6)
             }
         }
+        .modifier(PulledPicture(pull: pull))
     }
 
-    /// 再生中なら、小さいプレイヤーに引き継いでから閉じる。
+    /// 再生中なら小窓にして閉じる。
     private func close() {
-        keepPlaying()
-        dismiss()
+        if keepsPlaying { minimize() } else { dismiss() }
     }
 
     private func goHome() {
-        keepPlaying()
+        if keepsPlaying { mini.keep(page, queue: queue, from: pull.pictureFrame) }
         router.goHome(from: currentTab)
     }
 
-    private func keepPlaying() {
-        if settings.miniPlayer, page.player?.isPlaying == true { mini.keep(page, queue: queue) }
+    private var keepsPlaying: Bool { settings.miniPlayer && page.player?.isPlaying == true }
+
+    /// 映像を小窓にして、動画を開く前の画面に戻る。
+    private func minimize() {
+        mini.keep(page, queue: queue, from: pull.pictureFrame)
+        // 映像が隅へ動くのが画面の切り替わりなので、ページの横滑りは出さない。
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { router.closeVideos(in: currentTab) }
+    }
+
+    /// 映像を下へ引っ張る操作。十分に動かすか、下へ払うと小窓になる。途中で離すと元に戻る。
+    private func pulled(_ update: GestureSurface.Pull) {
+        switch update.phase {
+        case .changed:
+            pull.translation = CGSize(width: update.translation.width, height: max(0, update.translation.height))
+        case .ended where update.translation.height > 100
+            || (update.translation.height > 20 && update.velocity.height > 800):
+            // 左右どちらかへはっきり動かしたら、その側の隅へ。まっすぐ下なら前と同じ側へ。
+            let sideways = update.translation.width + update.velocity.width * 0.2
+            if abs(sideways) > 40 { mini.side = sideways < 0 ? .left : .right }
+            minimize()
+        case .ended, .cancelled:
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { pull.translation = .zero }
+        }
     }
 
     private func toggleFullscreen() {
@@ -265,9 +292,7 @@ struct VideoPage: View {
     private var filterOptions: DanmakuFilterOptions { settings.filterOptions(ng: page.ngItems) }
 
     /// What the overlay draws: 屏蔽 applied, duplicates merged.
-    private var overlay: (comments: [NicoComment], counts: [String: Int]) {
-        DanmakuFilter.forOverlay(page.comments, filterOptions)
-    }
+    private var overlay: (comments: [NicoComment], counts: [String: Int]) { page.danmaku(settings) }
 
     /// What the 弹幕 list shows: NG and pools filtered, on-screen type blocks not.
     private var listComments: [NicoComment] {
@@ -275,16 +300,7 @@ struct VideoPage: View {
     }
 
     /// Translations for the top / bottom danmaku on screen (comment ID → text).
-    private var overlayTranslations: [String: String] {
-        guard settings.translationEnabled else { return [:] }
-        var result: [String: String] = [:]
-        for comment in page.comments where comment.position != .scroll {
-            if let text = translator.translation(of: comment.body, to: settings.translationTarget) {
-                result[comment.id] = text
-            }
-        }
-        return result
-    }
+    private var overlayTranslations: [String: String] { page.danmakuTranslations(settings, translator) }
 
     private struct TranslationKey: Equatable {
         var loaded: Bool

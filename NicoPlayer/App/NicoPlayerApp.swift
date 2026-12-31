@@ -64,12 +64,9 @@ struct NicoPlayerApp: App {
             }
             // 听视频: the page full screen; when closed while playing, a small bar above the tabs.
             .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
-                    ListenMiniBar()
-                    MiniPlayer()
-                }
-                .padding(.bottom, 74)
+                ListenMiniBar().padding(.bottom, 74)
             }
+            .overlay { MiniPlayer() }
             // 音声だけの再生を始めたら、小さいプレイヤーは止める。
             .onChange(of: listen.isPlaying) { if listen.isPlaying { mini.close() } }
             .fullScreenCover(isPresented: $listen.isPresented) {
