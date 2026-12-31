@@ -77,11 +77,54 @@ final class DanmakuLayout {
     private var topLanes: [Int: Double] = [:]
     private var bottomLanes: [Int: Double] = [:]
 
+    /// 画面に出す文字1つ分。位置は左上。
+    struct Sprite {
+        var id: String
+        var text: String
+        var fontSize: CGFloat
+        var isTranslation = false
+        var color: UInt32
+        var origin: CGPoint
+    }
+
     func draw(
         in context: inout GraphicsContext, size: CGSize, timeMs now: Double,
         comments: [NicoComment], counts: [String: Int], translations: [String: String], settings: DanmakuSettings
     ) {
-        guard size.width > 0, size.height > 0, !comments.isEmpty else { return }
+        func font(_ size: CGFloat, _ isTranslation: Bool) -> Font {
+            .system(size: size, weight: isTranslation ? .semibold : .bold)
+        }
+        let measuring = context
+        let sprites = self.sprites(size: size, timeMs: now, comments: comments, counts: counts,
+                                   translations: translations, settings: settings) { text, fontSize, isTranslation in
+            measuring.resolve(Text(text).font(font(fontSize, isTranslation)))
+                .measure(in: CGSize(width: isTranslation ? size.width : CGFloat.infinity, height: CGFloat.infinity))
+        }
+        var shadowed = context
+        if settings.stroke == .shadow {
+            shadowed.addFilter(.shadow(color: .black.opacity(0.85), radius: 1.2))
+        }
+        for sprite in sprites {
+            let text = Text(sprite.text).font(font(sprite.fontSize, sprite.isTranslation))
+            let point = sprite.origin
+            // 縁取り: a dark copy around it.
+            if settings.stroke == .outline {
+                let edge = context.resolve(text.foregroundStyle(.black.opacity(0.85)))
+                for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                    shadowed.draw(edge, at: CGPoint(x: point.x + dx, y: point.y + dy), anchor: .topLeading)
+                }
+            }
+            shadowed.draw(context.resolve(text.foregroundStyle(Color(rgb: sprite.color))), at: point, anchor: .topLeading)
+        }
+    }
+
+    /// 今の時刻に出す文字と位置。画面のコメントとPiPのコメントで、同じ計算を使う。
+    func sprites(
+        size: CGSize, timeMs now: Double,
+        comments: [NicoComment], counts: [String: Int], translations: [String: String], settings: DanmakuSettings,
+        measure: (_ text: String, _ fontSize: CGFloat, _ isTranslation: Bool) -> CGSize
+    ) -> [Sprite] {
+        guard size.width > 0, size.height > 0, !comments.isEmpty else { return [] }
         let scrollMs = Self.scrollMs / max(settings.speed, 0.1)
         let layoutKey = "\(size.width)x\(size.height)|\(settings.area)|\(scrollMs)"
         if layoutKey != self.layoutKey {
@@ -105,22 +148,7 @@ final class DanmakuLayout {
             if Double(comments[mid].vposMs) < now - scrollMs { low = mid + 1 } else { high = mid }
         }
 
-        var shadowed = context
-        if settings.stroke == .shadow {
-            shadowed.addFilter(.shadow(color: .black.opacity(0.85), radius: 1.2))
-        }
-        let unbounded = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)
-        /// Draws text with the chosen edge: a dark copy around it for 描边.
-        func drawText(_ string: String, size fontSize: CGFloat, weight: Font.Weight, color: Color, at point: CGPoint) {
-            let font = Font.system(size: fontSize, weight: weight)
-            if settings.stroke == .outline {
-                let edge = context.resolve(Text(string).font(font).foregroundStyle(.black.opacity(0.85)))
-                for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                    shadowed.draw(edge, at: CGPoint(x: point.x + dx, y: point.y + dy), anchor: .topLeading)
-                }
-            }
-            shadowed.draw(context.resolve(Text(string).font(font).foregroundStyle(color)), at: point, anchor: .topLeading)
-        }
+        var sprites: [Sprite] = []
         var drawn = 0
         var index = low
         while index < comments.count, drawn < settings.maxOnScreen {
@@ -137,10 +165,9 @@ final class DanmakuLayout {
             case .small: 0.7
             case .medium: 1
             }
-            let color = Color(rgb: comment.color)
             let body = counts[comment.id].map { "\(comment.body) ×\($0)" } ?? comment.body
             let fontSize = baseFont * scale
-            let textSize = context.resolve(Text(body).font(.system(size: fontSize, weight: .bold))).measure(in: unbounded)
+            let textSize = measure(body, fontSize, false)
             let translation = comment.position == .scroll ? nil : translations[comment.id]
             let slot = slots[comment.id]
                 ?? place(comment, width: textSize.width, start: start, laneCount: laneCount, span: translation == nil ? 1 : 2)
@@ -149,26 +176,28 @@ final class DanmakuLayout {
             case .scroll:
                 let x = size.width - CGFloat(elapsed / duration) * (size.width + textSize.width)
                 let y = CGFloat(slot.lane) * lineHeight + (lineHeight - textSize.height) / 2
-                drawText(body, size: fontSize, weight: .bold, color: color, at: CGPoint(x: x, y: y))
+                sprites.append(Sprite(id: comment.id, text: body, fontSize: fontSize, color: comment.color,
+                                      origin: CGPoint(x: x, y: y)))
             case .top, .bottom:
                 let isTop = comment.position == .top
                 let y = isTop
                     ? CGFloat(slot.lane) * lineHeight + (lineHeight - textSize.height) / 2
                     : CGFloat(laneCount) * lineHeight - CGFloat(slot.lane + 1) * lineHeight + (lineHeight - textSize.height) / 2
-                drawText(body, size: fontSize, weight: .bold, color: color,
-                         at: CGPoint(x: (size.width - textSize.width) / 2, y: y))
+                sprites.append(Sprite(id: comment.id, text: body, fontSize: fontSize, color: comment.color,
+                                      origin: CGPoint(x: (size.width - textSize.width) / 2, y: y)))
                 if let translation {
                     // Local only: the translation on the next line inward, slightly smaller.
                     let translatedFont = baseFont * 0.85
-                    let translatedSize = context.resolve(Text(translation).font(.system(size: translatedFont, weight: .semibold)))
-                        .measure(in: CGSize(width: size.width, height: CGFloat.infinity))
+                    let translatedSize = measure(translation, translatedFont, true)
                     let lineY = isTop ? y + lineHeight : y - lineHeight
-                    drawText(translation, size: translatedFont, weight: .semibold, color: color,
-                             at: CGPoint(x: (size.width - translatedSize.width) / 2, y: lineY))
+                    sprites.append(Sprite(id: comment.id + "#", text: translation, fontSize: translatedFont,
+                                          isTranslation: true, color: comment.color,
+                                          origin: CGPoint(x: (size.width - translatedSize.width) / 2, y: lineY)))
                 }
             }
             drawn += 1
         }
+        return sprites
     }
 
     /// Picks a line for a comment that just appeared. Scrolling comments take the first line

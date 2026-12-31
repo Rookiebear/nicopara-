@@ -5,9 +5,9 @@
 	<key>CFBundleDisplayName</key>
 	<string>nicopara</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.7.2</string>
+	<string>0.7.3</string>
 	<key>CFBundleVersion</key>
-	<string>24</string>
+	<string>25</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ja</string>
 	<!-- 「戻る」や「コピー」など、iOSが用意する文字も日本語にする。 -->

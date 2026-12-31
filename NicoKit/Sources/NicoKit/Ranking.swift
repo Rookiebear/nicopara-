@@ -109,8 +109,8 @@ extension NicoClient {
         return try await getNVAPI(components.url!) { try RankingPage.parse($0, page: page) }
     }
 
-    /// Tag names matching what the user typed, from the site's tag suggestions.
-    public func suggestTags(_ text: String) async throws -> [String] {
+    /// 入力の途中の言葉から始まる、検索の予測候補。
+    public func searchSuggestions(_ text: String) async throws -> [String] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var allowed = CharacterSet.urlPathAllowed

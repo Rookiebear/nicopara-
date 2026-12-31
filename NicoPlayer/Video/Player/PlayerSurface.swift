@@ -115,7 +115,7 @@ struct PlayerSurface: View {
         .onChange(of: model.isPlaying) { scheduleHide() }
         .onChange(of: showingDanmakuSettings) { scheduleHide() }
         .onAppear { scheduleHide() }
-        .alert("PiPを始められませんでした", isPresented: isShowingPictureInPictureFailure) {
+        .alert("PiPのコメント", isPresented: isShowingPictureInPictureFailure) {
             Button("閉じる", role: .cancel) {}
         } message: {
             Text(verbatim: model.pictureInPictureFailure ?? "")
@@ -484,10 +484,12 @@ struct PlayerSurface: View {
         adjustmentTask?.cancel()
         switch update.kind {
         case .rate:
-            // 40pt動かすごとに、倍速メニューの1段ぶん変える。指を離しても、その速さのまま。
+            // 40pt動かすと、倍速メニューの1段ぶん変える。1回のなぞりで変わるのは1段だけで、
+            // 続けて変えるには指を離してからもう一度なぞる。指を離しても、その速さのまま。
             if update.began { adjustStart = Double(model.playbackRate) }
             let start = Self.rates.firstIndex { $0 >= Float(adjustStart) } ?? Self.rates.count - 1
-            let index = min(max(start + Int(progress / 40), 0), Self.rates.count - 1)
+            let step = min(max(Int(progress / 40), -1), 1)
+            let index = min(max(start + step, 0), Self.rates.count - 1)
             let rate = Self.rates[index]
             if model.playbackRate != rate {
                 model.playbackRate = rate

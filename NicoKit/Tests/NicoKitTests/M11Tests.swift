@@ -63,9 +63,9 @@ struct LiveM11Tests {
         #expect(Set(second.videos.map(\.id)).isDisjoint(with: page.videos.map(\.id)))
     }
 
-    @Test func suggestsTags() async throws {
-        let tags = try await NicoClient().suggestTags("miku")
-        #expect(tags.contains("MikuMikuDance"))
+    @Test func suggestsSearchWords() async throws {
+        let words = try await NicoClient().searchSuggestions("miku")
+        #expect(words.contains("MikuMikuDance"))
     }
 
     @Test func userVideosSorted() async throws {

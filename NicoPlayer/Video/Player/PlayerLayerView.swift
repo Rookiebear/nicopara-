@@ -19,13 +19,13 @@ struct PlayerLayerView: UIViewRepresentable {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.videoGravity = .resizeAspect
-        if !model.isPictureLent { view.playerLayer.player = model.player }
+        view.playerLayer.player = model.player
         model.attach(view.playerLayer, startsAutomatically: autoPictureInPicture, danmaku: pictureInPictureDanmaku)
         return view
     }
 
     func updateUIView(_ view: LayerView, context: Context) {
-        if view.playerLayer.player !== model.player, !model.isPictureLent { view.playerLayer.player = model.player }
+        if view.playerLayer.player !== model.player { view.playerLayer.player = model.player }
         model.attach(view.playerLayer, startsAutomatically: autoPictureInPicture, danmaku: pictureInPictureDanmaku)
     }
 

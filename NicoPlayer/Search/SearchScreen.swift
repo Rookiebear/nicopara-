@@ -42,8 +42,8 @@ struct SearchScreen: View {
                 }
             }
             Group {
-                if isEditing, mode == .tag, !trimmed.isEmpty {
-                    TagSuggestionList(text: text) { submit($0) }
+                if isEditing, !trimmed.isEmpty, linkedVideo == nil, linkedMylist == nil {
+                    SuggestionList(typed: trimmed, onSelect: submit) { text = $0 }
                 } else if let submitted {
                     SearchResultsView(initial: submitted)
                         .id(submitted) // 検索し直したら、結果もページも最初から
@@ -271,46 +271,71 @@ private struct SearchHistoryList: View {
     }
 }
 
-/// 标签 mode: the tags matching what was typed (the site's tag suggestions), updated as the
-/// user types. The typed text itself comes first, in case it is already the exact tag.
-private struct TagSuggestionList: View {
-    let text: String
+/// 入力の途中で出す予測候補。行を押すと検索し、右の矢印を押すと検索欄に入れるだけで続きを打てる。
+private struct SuggestionList: View {
+    let typed: String
     let onSelect: (String) -> Void
+    let onFill: (String) -> Void
 
     @Environment(AccountStore.self) private var account
-    @State private var tags: [String] = []
+    @State private var words: [String] = []
     @State private var error: String?
-
-    private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         List {
-            if !typed.isEmpty {
-                ForEach([typed] + tags.filter { $0 != typed }, id: \.self) { tag in
-                    Button { onSelect(tag) } label: {
-                        Label(tag, systemImage: "tag").foregroundStyle(Theme.text).frame(minHeight: 32)
-                    }
-                    .listRowBackground(Theme.background)
-                }
-            }
+            ForEach(words, id: \.self) { row($0) }
             if let error {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(verbatim: error).font(.footnote).foregroundStyle(.red).listRowBackground(Theme.background)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // キーボードを閉じると候補も消えるので、スクロールでは閉じない。
+        .scrollDismissesKeyboard(.never)
         .task(id: typed) {
-            guard !typed.isEmpty else { tags = []; return }
-            // Wait for a pause in typing before asking.
+            // 打っている間は待ち、手が止まってから聞く。
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             do {
-                tags = try await account.client.suggestTags(typed)
+                let found = try await account.client.searchSuggestions(typed)
+                guard !Task.isCancelled else { return }
+                var seen = Set<String>()
+                words = found.filter { seen.insert($0).inserted }
                 error = nil
             } catch {
+                guard !Task.isCancelled else { return }
+                words = []
                 self.error = error.localizedDescription
             }
         }
+    }
+
+    private func row(_ word: String) -> some View {
+        HStack(spacing: 0) {
+            Button { onSelect(word) } label: {
+                Text(verbatim: word)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            Button { onFill(word) } label: {
+                Image(systemName: "arrow.up.left")
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("「\(word)」を検索欄に入れる")
+        }
+        // 1行にボタンが2つあるので、それぞれだけが反応するようにする。
+        .buttonStyle(.borderless)
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Theme.background)
+        .listRowSeparatorTint(Theme.separator)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 }
 
