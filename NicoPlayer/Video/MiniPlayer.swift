@@ -20,7 +20,7 @@ final class MiniPlayerStore {
 
     /// 動画ページを閉じるとき、開いていた動画を引き継ぐ。
     func keep(_ page: VideoPageModel, queue: PlaybackQueue?, from frame: CGRect?) {
-        if self.page !== page { self.page?.player?.pause() }
+        if self.page !== page { self.page?.stop() }
         entryFrame = frame
         self.page = page
         self.queue = queue
@@ -39,23 +39,25 @@ final class MiniPlayerStore {
         self.page = nil
         queue = nil
         guard page.id == id else {
-            page.player?.pause()
+            page.stop()
             return nil
         }
         return page
     }
 
     func close() {
-        page?.player?.pause()
+        page?.stop()
         page = nil
         queue = nil
     }
 
-    /// 並びの次の動画へ。次がなければ何もしない。
-    func advance() {
-        guard let page, let next = queue?.item(1, from: page.id) else { return }
+    /// 並びの前後の動画へ。移る先がなければ何もしない。
+    func step(_ offset: Int) {
+        guard let page, let target = queue?.item(offset, from: page.id) else { return }
         page.player?.pause()
-        self.page = VideoPageModel(id: next.id)
+        let opened = VideoPageModel(id: target.id, queue: queue)
+        self.page = opened
+        NowPlayingCenter.shared.activate(opened)
     }
 }
 
@@ -217,8 +219,9 @@ private struct MiniWindow: View {
             }
             .onChange(of: page.endMark) { old, new in
                 guard new.ended(since: old), !settings.loopPlayback else { return }
-                if store.queue?.isContinuous == true || settings.autoplayNext { store.advance() }
+                if store.queue?.isContinuous == true || settings.autoplayNext { store.step(1) }
             }
+            .onChange(of: page.stepMark) { old, new in if new.requested(since: old) { store.step(new.offset) } }
     }
 
     private var buttons: some View {

@@ -31,7 +31,7 @@ struct VideoPage: View {
     /// `queue` があれば、並びの前後の動画へ、同じページのまま移れる(全画面も保つ)。
     init(id: VideoID, queue: PlaybackQueue? = nil) {
         self.queue = queue
-        _page = State(initialValue: VideoPageModel(id: id))
+        _page = State(initialValue: VideoPageModel(id: id, queue: queue))
     }
 
     var body: some View {
@@ -52,12 +52,18 @@ struct VideoPage: View {
         .navigationBarBackButtonHidden(true)
         .task(id: LoadKey(video: page.id, session: account.client.userSession)) {
             listen.pause()
-            if let playing = mini.handOver(to: page.id) { page = playing }
+            if let playing = mini.handOver(to: page.id) {
+                playing.queue = queue
+                page = playing
+            }
             await page.load(account.client, settings: settings, network: network, progress: progress, autoplay: settings.autoplay)
         }
         .onChange(of: settings.loopPlayback) { page.loops = settings.loopPlayback }
         .onChange(of: settings.boostRate) { page.boostRate = Float(settings.boostRate) }
         .onChange(of: page.endMark) { old, new in if new.ended(since: old), !isCovered { playNext() } }
+        .onChange(of: page.stepMark) { old, new in
+            if new.requested(since: old), !isCovered { step(new.offset)?() }
+        }
         // Translate the top / bottom danmaku up front: they are few, and their translation
         // must be ready when they appear (scrolling danmaku are not translated).
         .task(id: TranslationKey(loaded: page.commentsLoaded, enabled: settings.translationEnabled,
@@ -69,7 +75,7 @@ struct VideoPage: View {
         // 別の動画を開いたときと、ページを閉じたときは止める。全画面と小窓では続ける。
         .onDisappear {
             guard !isFullscreen, mini.page !== page else { return }
-            if continuesInMini { mini.keep(page, queue: queue, from: nil) } else { page.player?.pause() }
+            if continuesInMini { mini.keep(page, queue: queue, from: nil) } else { page.stop() }
         }
         .fullScreenCover(isPresented: $isFullscreen, onDismiss: { OrientationLock.set(.portrait) }) {
             if let player = page.player {
@@ -310,7 +316,9 @@ struct VideoPage: View {
     private func move(to id: VideoID) {
         page.player?.pause()
         showingDetails = false
-        page = VideoPageModel(id: id)
+        let opened = VideoPageModel(id: id, queue: queue)
+        page = opened
+        NowPlayingCenter.shared.activate(opened)
     }
 
     /// 全画面のまま次の動画を読み込んでいる間と、再生できなかったときの表示。

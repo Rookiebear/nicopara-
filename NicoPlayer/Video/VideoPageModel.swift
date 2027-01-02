@@ -6,6 +6,8 @@ import Observation
 @MainActor @Observable
 final class VideoPageModel {
     let id: VideoID
+    /// 一覧から開いたときの並び。コントロールセンターの前後のボタンに使う。
+    @ObservationIgnored var queue: PlaybackQueue?
 
     private(set) var info: VideoInfo?
     private(set) var loadError: String?
@@ -66,8 +68,36 @@ final class VideoPageModel {
     }
     var endMark: EndMark { EndMark(model: ObjectIdentifier(self), count: endedCount) }
 
-    init(id: VideoID) {
+    /// コントロールセンターから頼まれた、並びの前後への移動。画面のほうで見張って移る。
+    struct StepMark: Equatable {
+        var model: ObjectIdentifier
+        var count: Int
+        var offset: Int
+
+        func requested(since old: StepMark) -> Bool { model == old.model && count > old.count }
+    }
+    private var stepCount = 0
+    private var stepOffset = 0
+    var stepMark: StepMark { StepMark(model: ObjectIdentifier(self), count: stepCount, offset: stepOffset) }
+
+    init(id: VideoID, queue: PlaybackQueue? = nil) {
         self.id = id
+        self.queue = queue
+    }
+
+    /// 再生を止めて、コントロールセンターの欄も空ける。
+    func stop() {
+        player?.pause()
+        NowPlayingCenter.shared.clear(self)
+    }
+
+    /// 再生中なら欄を受け持つ。止まっているときは、受け持っている場合だけ出し直す。
+    private func updateNowPlaying() {
+        if let player, player.player.timeControlStatus != .paused {
+            NowPlayingCenter.shared.activate(self)
+        } else {
+            NowPlayingCenter.shared.refresh(self)
+        }
     }
 
     /// Loads the watch data (again if the login changed), starts playback once, and fills in
@@ -153,10 +183,12 @@ final class VideoPageModel {
             model.onProgress = { [id = self.id, weak progress = self.progress] position, duration in
                 progress?.record(id, position: position, duration: duration)
             }
+            model.onPlaybackChange = { [weak self] in self?.updateNowPlaying() }
             model.load(playback.url, cookies: playback.httpCookies,
                        startAt: PlaybackHandoff.take(for: id) ?? progress?.resumePosition(for: id) ?? 0)
             player = model
             playError = nil
+            updateNowPlaying()
             // As the site's player does: count the view and add it to the account's history.
             try? await client.reportPlayback(of: info)
         } catch {
@@ -296,5 +328,33 @@ final class VideoPageModel {
 
     private func loadSeries(_ client: NicoClient, _ info: VideoInfo) async {
         series = try? await client.seriesPosition(of: info)
+    }
+}
+
+extension VideoPageModel: NowPlayingSource {
+    var nowPlayingInfo: NowPlayingInfo? {
+        // 次の動画を読み込んでいる間は、並びの情報で先に出しておく。
+        let item = queue?.item(0, from: id)
+        guard let title = info?.title ?? item?.title else { return nil }
+        return NowPlayingInfo(
+            title: title, artist: info?.uploader?.name ?? "", artworkURL: info?.thumbnailURL ?? item?.thumbnailURL,
+            duration: player?.duration ?? Double(info?.duration ?? item?.duration ?? 0),
+            position: player?.currentTime ?? 0, rate: player?.currentRate ?? 0, isVideo: true,
+            hasPrevious: queue?.item(-1, from: id) != nil, hasNext: queue?.item(1, from: id) != nil
+        )
+    }
+
+    func handle(_ command: NowPlayingCommand) {
+        switch command {
+        case .play: player?.play()
+        case .pause: player?.pause()
+        case .toggle: player?.togglePlay()
+        case .step(let offset):
+            stepOffset = offset
+            stepCount += 1
+        case .skip(let seconds):
+            if let player { player.seek(to: player.currentTime + seconds) }
+        case .seek(let position): player?.seek(to: position)
+        }
     }
 }

@@ -11,7 +11,10 @@ final class PlayerModel {
     var boostRate: Float = 2
     /// The chosen playback speed (倍速 menu); long-press 2x is on top of nothing, then back to this.
     var playbackRate: Float = 1 {
-        didSet { if isPlaying && !isBoosted { player.rate = playbackRate } }
+        didSet {
+            if isPlaying && !isBoosted { player.rate = playbackRate }
+            onPlaybackChange?()
+        }
     }
     /// 左右反転。映像だけに効き、コメントは反転しない。
     var isMirrored = false
@@ -21,6 +24,8 @@ final class PlayerModel {
     @ObservationIgnored var onEnded: (() -> Void)?
     /// 見ている位置と長さを、5秒進むごとと、止まったときに知らせる。
     @ObservationIgnored var onProgress: ((Double, Double) -> Void)?
+    /// 再生と停止、速さ、位置、長さが変わったときに知らせる。コントロールセンターの表示に使う。
+    @ObservationIgnored var onPlaybackChange: (() -> Void)?
     @ObservationIgnored private var reportedTime: Double = 0
     /// Picture in picture, once the inline picture layer exists.
     private(set) var isPictureInPicturePossible = false
@@ -42,6 +47,8 @@ final class PlayerModel {
     private(set) var duration: Double
     /// True while the long-press 2x is active.
     private(set) var isBoosted = false
+    /// 今の速さ。止まっていれば0。
+    var currentRate: Float { isPlaying ? (isBoosted ? boostRate : playbackRate) : 0 }
     /// While the user drags the progress bar, time updates from the player are ignored.
     var isScrubbing = false
     private(set) var failure: String?
@@ -86,7 +93,10 @@ final class PlayerModel {
         observations.append(item.observe(\.duration, options: [.new]) { [weak self] item, _ in
             let seconds = item.duration.seconds
             guard seconds.isFinite, seconds > 0 else { return }
-            Task { @MainActor in self?.duration = seconds }
+            Task { @MainActor in
+                self?.duration = seconds
+                self?.onPlaybackChange?()
+            }
         })
         player.replaceCurrentItem(with: item)
         if autoplay { play() }
@@ -179,6 +189,7 @@ final class PlayerModel {
         let target = min(max(0, seconds), duration)
         currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        onPlaybackChange?()
     }
 
     /// Long press began: play at 2x while held (only when already playing, like Bilibili).
@@ -186,6 +197,7 @@ final class PlayerModel {
         guard isPlaying, !isBoosted else { return }
         isBoosted = true
         player.rate = boostRate
+        onPlaybackChange?()
     }
 
     /// Long press ended: back to normal speed.
@@ -193,6 +205,7 @@ final class PlayerModel {
         guard isBoosted else { return }
         isBoosted = false
         if isPlaying { player.rate = playbackRate }
+        onPlaybackChange?()
     }
 
     private func tick(_ time: CMTime) {
@@ -204,6 +217,7 @@ final class PlayerModel {
     private func reportProgress() {
         reportedTime = currentTime
         onProgress?(currentTime, duration)
+        onPlaybackChange?()
     }
 
     private func update(_ status: AVPlayer.TimeControlStatus) {
@@ -212,6 +226,8 @@ final class PlayerModel {
         if status == .paused {
             isBoosted = false
             reportProgress()
+        } else {
+            onPlaybackChange?()
         }
     }
 

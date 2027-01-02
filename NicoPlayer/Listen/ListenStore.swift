@@ -1,8 +1,6 @@
 import AVFoundation
-import MediaPlayer
 import NicoKit
 import Observation
-import UIKit
 
 /// 听视频: plays a list of videos as audio only (Niconico serves an audio-only playlist), in
 /// the background, with lock-screen / Control Center controls. One per app.
@@ -65,7 +63,6 @@ final class ListenStore {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
-    @ObservationIgnored private var artwork: MPMediaItemArtwork?
 
     init() {
         timeObserver = player.addPeriodicTimeObserver(
@@ -78,8 +75,9 @@ final class ListenStore {
         }
         statusObservation = Self.observePlaying(player) { [weak self] playing in
             Task { @MainActor in
-                self?.isPlaying = playing
-                self?.updateNowPlaying()
+                guard let self else { return }
+                self.isPlaying = playing
+                if playing { NowPlayingCenter.shared.activate(self) } else { self.updateNowPlaying() }
             }
         }
         endObserver = NotificationCenter.default.addObserver(
@@ -91,7 +89,6 @@ final class ListenStore {
                 Task { await self.trackEnded() }
             }
         }
-        setUpRemoteCommands()
     }
 
     // MARK: Starting
@@ -121,7 +118,7 @@ final class ListenStore {
         index = nil
         info = nil
         isPresented = false
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        NowPlayingCenter.shared.clear(self)
     }
 
     func pause() { player.pause() }
@@ -162,9 +159,7 @@ final class ListenStore {
         currentTime = 0
         duration = Double(queue[queueIndex].duration)
         isLoading = true
-        artwork = nil
-        updateNowPlaying()
-        loadArtwork(queue[queueIndex].thumbnailURL, token: token)
+        NowPlayingCenter.shared.activate(self)
         defer { if token == generation { isLoading = false } }
         do {
             let info = try await client.videoInfo(queue[queueIndex].id)
@@ -305,48 +300,7 @@ final class ListenStore {
 
     // MARK: Lock screen / Control Center
 
-    private func setUpRemoteCommands() {
-        let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.player.play() }
-            return .success
-        }
-        center.pauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.player.pause() }
-            return .success
-        }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.togglePlay() }
-            return .success
-        }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { _ = Task { await self?.next() } }
-            return .success
-        }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { _ = Task { await self?.previous() } }
-            return .success
-        }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            let position = event.positionTime
-            MainActor.assumeIsolated { self?.seek(to: position) }
-            return .success
-        }
-    }
-
-    private func updateNowPlaying() {
-        guard let current else { return }
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: current.title,
-            MPMediaItemPropertyArtist: current.ownerName ?? "",
-            MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
-        ]
-        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-    }
+    private func updateNowPlaying() { NowPlayingCenter.shared.refresh(self) }
 
     /// The user API's own answer is the reliable one; the watch data sometimes lacks it.
     private func loadFollowState(_ info: VideoInfo, token: Int) {
@@ -358,28 +312,35 @@ final class ListenStore {
         }
     }
 
-    private func loadArtwork(_ url: URL?, token: Int) {
-        guard let url else { return }
-        Task {
-            guard let image = await CoverLoader.image(for: url), token == generation else { return }
-            artwork = Self.makeArtwork(image)
-            updateNowPlaying()
-        }
-    }
-
-    // The system calls these back on its own threads. Built outside the main actor, so the
-    // callbacks aren't tied to it (Swift stops the app if a main-actor closure runs elsewhere —
-    // that was the crash when opening 听视频: the lock screen asked for the cover).
-
-    nonisolated private static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
-        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-    }
+    // The system calls this back on its own threads. Built outside the main actor, so the
+    // callback isn't tied to it (Swift stops the app if a main-actor closure runs elsewhere).
 
     nonisolated private static func observePlaying(
         _ player: AVPlayer, _ handler: @escaping @Sendable (Bool) -> Void
     ) -> NSKeyValueObservation {
         player.observe(\.timeControlStatus, options: [.new]) { player, _ in
             handler(player.timeControlStatus != .paused)
+        }
+    }
+}
+
+extension ListenStore: NowPlayingSource {
+    var nowPlayingInfo: NowPlayingInfo? {
+        guard let current else { return nil }
+        // 並びは最後まで行くと最初に戻るので、前後へはいつでも移れる。
+        return NowPlayingInfo(title: current.title, artist: current.ownerName ?? "", artworkURL: current.thumbnailURL,
+                              duration: duration, position: currentTime, rate: isPlaying ? 1 : 0, isVideo: false,
+                              hasPrevious: true, hasNext: true)
+    }
+
+    func handle(_ command: NowPlayingCommand) {
+        switch command {
+        case .play: if !isPlaying { togglePlay() }
+        case .pause: pause()
+        case .toggle: togglePlay()
+        case .step(let offset): Task { await advance(by: offset) }
+        case .skip(let seconds): seek(to: min(max(0, currentTime + seconds), duration))
+        case .seek(let position): seek(to: position)
         }
     }
 }
