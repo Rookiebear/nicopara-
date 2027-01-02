@@ -33,11 +33,23 @@ final class LocalLibrary {
     private(set) var groups: [String] = [LocalLibrary.defaultGroup]
     private(set) var saveError: String?
 
-    private static let fileURL = URL.applicationSupportDirectory.appending(path: "local-list.json")
+    /// 読み込みで問題があったときの知らせ。
+    private(set) var loadNotice: String?
+
+    @ObservationIgnored private var file = SafeJSONFile<Archive>(
+        url: URL.applicationSupportDirectory.appending(path: "local-list.json"),
+        encoder: LocalLibrary.encoder, decoder: LocalLibrary.decoder
+    )
 
     init() {
-        if let data = try? Data(contentsOf: Self.fileURL), let archive = try? Self.decoder.decode(Archive.self, from: data) {
+        switch file.load() {
+        case .empty: break
+        case .loaded(let archive): apply(archive)
+        case .recovered(let archive):
             apply(archive)
+            loadNotice = "ローカルリストのファイルを読めなかったため、前に開いたときの控えから戻しました。最後に加えた変更は、入っていないことがあります。"
+        case .unreadable:
+            loadNotice = "ローカルリストのファイルを読めませんでした。元のファイルは消さずに、アプリの中に残してあります。"
         }
     }
 
@@ -124,8 +136,7 @@ final class LocalLibrary {
 
     private func save() {
         do {
-            try FileManager.default.createDirectory(at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Self.encoder.encode(exportArchive()).write(to: Self.fileURL, options: .atomic)
+            try file.save(exportArchive())
             saveError = nil
         } catch {
             saveError = "ローカルリストを保存できませんでした：\(error.localizedDescription)"

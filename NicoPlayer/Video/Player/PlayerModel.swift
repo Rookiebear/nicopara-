@@ -38,7 +38,9 @@ final class PlayerModel {
     /// Picture layers currently on screen, most recent last.
     @ObservationIgnored private var layers: [AVPlayerLayer] = []
     @ObservationIgnored private var startsPictureInPictureAutomatically = true
-    @ObservationIgnored private var endObserver: NSObjectProtocol?
+    /// 今の映像についての見張り。映像を読み込み直すたびに入れ替える。
+    @ObservationIgnored private var itemObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var itemObservations: [NSKeyValueObservation] = []
 
     let player = AVPlayer()
     private(set) var isPlaying = false
@@ -70,6 +72,11 @@ final class PlayerModel {
         })
     }
 
+    isolated deinit {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        for observer in itemObservers { NotificationCenter.default.removeObserver(observer) }
+    }
+
     /// Starts playing an HLS stream. The cookies unlock the master playlist and the AES key.
     /// `startAt` continues from a position (switching quality keeps the place).
     func load(_ url: URL, cookies: [HTTPCookie], startAt: Double = 0, autoplay: Bool = true) {
@@ -77,20 +84,29 @@ final class PlayerModel {
         let item = AVPlayerItem(asset: asset)
         if startAt > 0 {
             item.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), completionHandler: nil)
+            currentTime = startAt
         }
         failure = nil
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        endObserver = NotificationCenter.default.addObserver(
+        stopWatchingItem()
+        itemObservers.append(NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.ended() }
-        }
-        observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            guard item.status == .failed else { return }
-            let message = Self.describeFailure(of: item)
-            Task { @MainActor in self?.failure = message }
         })
-        observations.append(item.observe(\.duration, options: [.new]) { [weak self] item, _ in
+        // 通信が切れたときなど、途中で続けられなくなったとき。
+        itemObservers.append(NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] notification in
+            let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
+            let message = Self.describeFailure(of: notification.object as? AVPlayerItem, error: error)
+            MainActor.assumeIsolated { self?.fail(message) }
+        })
+        itemObservations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            let message = Self.describeFailure(of: item, error: nil)
+            Task { @MainActor in self?.fail(message) }
+        })
+        itemObservations.append(item.observe(\.duration, options: [.new]) { [weak self] item, _ in
             let seconds = item.duration.seconds
             guard seconds.isFinite, seconds > 0 else { return }
             Task { @MainActor in
@@ -100,6 +116,26 @@ final class PlayerModel {
         })
         player.replaceCurrentItem(with: item)
         if autoplay { play() }
+    }
+
+    private func stopWatchingItem() {
+        for observer in itemObservers { NotificationCenter.default.removeObserver(observer) }
+        itemObservers = []
+        itemObservations = []
+    }
+
+    /// 再生を続けられなくなった理由を出す。位置はそのまま残す。
+    func fail(_ message: String) { failure = message }
+
+    /// もう使わないとき。見た位置を知らせてから止め、読み込んだ映像を手放す。
+    func finish() {
+        onProgress?(currentTime, duration)
+        onProgress = nil
+        onEnded = nil
+        onPlaybackChange = nil
+        stopWatchingItem()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
     }
 
     /// Hooks picture in picture to the on-screen picture layer.
@@ -232,9 +268,9 @@ final class PlayerModel {
     }
 
     /// Includes the last error-log entry (often an HTTP status) to make device reports useful.
-    nonisolated private static func describeFailure(of item: AVPlayerItem) -> String {
-        var message = "再生に失敗しました：\(item.error?.localizedDescription ?? "不明なエラー")"
-        if let event = item.errorLog()?.events.last {
+    nonisolated private static func describeFailure(of item: AVPlayerItem?, error: (any Error)?) -> String {
+        var message = "再生に失敗しました：\((error ?? item?.error)?.localizedDescription ?? "不明なエラー")"
+        if let event = item?.errorLog()?.events.last {
             message += "\n[\(event.errorDomain) \(event.errorStatusCode)] \(event.errorComment ?? "")"
             if let uri = event.uri { message += "\n\(uri.prefix(80))" }
         }

@@ -25,15 +25,69 @@ struct CoverImage: View {
 
 @MainActor
 enum CoverLoader {
-    private static let cache = NSCache<NSURL, UIImage>()
+    private static let cache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 64 << 20
+        return cache
+    }()
+    /// これより大きい画像は、縮めてから持つ(長いほうの辺のピクセル数)。
+    nonisolated private static let maxSide = 960
+
+    /// 取りに行っている途中の画像。同じ画像を待つ部品が2つあっても、通信は1回にする。
+    @MainActor
+    private final class Download {
+        let task: Task<UIImage?, Never>
+        var waiting = 0
+
+        init(_ url: URL) {
+            task = Task.detached {
+                guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+                return CoverLoader.trimmed(data)
+            }
+        }
+    }
+    private static var downloads: [URL: Download] = [:]
 
     /// The cover with its bars removed, cached in memory.
     static func image(for url: URL) async -> UIImage? {
         if let hit = cache.object(forKey: url as NSURL) { return hit }
-        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-        guard let image = await Task.detached(operation: { trimmed(data) }).value else { return nil }
-        cache.setObject(image, forKey: url as NSURL)
+        let download = downloads[url] ?? Download(url)
+        downloads[url] = download
+        download.waiting += 1
+        let image = await withTaskCancellationHandler {
+            await download.task.value
+        } onCancel: {
+            Task { @MainActor in leave(download, url) }
+        }
+        if downloads[url] === download { downloads[url] = nil }
+        if let image, cache.object(forKey: url as NSURL) == nil {
+            cache.setObject(image, forKey: url as NSURL, cost: (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0))
+        }
         return image
+    }
+
+    /// 画面の外へ流れて要らなくなったとき。待つ部品がなくなったら、通信をやめる。
+    private static func leave(_ download: Download, _ url: URL) {
+        download.waiting -= 1
+        guard download.waiting <= 0 else { return }
+        download.task.cancel()
+        if downloads[url] === download { downloads[url] = nil }
+    }
+
+    /// 描ける状態にした画像。描くときに展開し直さずに済み、大きいものは縮む。
+    nonisolated private static func prepared(_ cg: CGImage, like source: UIImage) -> UIImage {
+        let ratio = min(1, CGFloat(maxSide) / CGFloat(max(cg.width, cg.height)))
+        let width = max(1, Int(CGFloat(cg.width) * ratio)), height = max(1, Int(CGFloat(cg.height) * ratio))
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return UIImage(cgImage: cg, scale: source.scale, orientation: source.imageOrientation) }
+        context.interpolationQuality = .high
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else {
+            return UIImage(cgImage: cg, scale: source.scale, orientation: source.imageOrientation)
+        }
+        return UIImage(cgImage: image, scale: source.scale, orientation: source.imageOrientation)
     }
 
     /// Cuts dark bands off each edge: an edge line counts as a bar when nearly all of it is
@@ -53,7 +107,7 @@ enum CoverLoader {
             context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { return source }
+        guard drawn else { return prepared(cg, like: source) }
 
         func pixel(_ x: Int, _ y: Int) -> (Int, Int, Int) {
             let i = (y * width + x) * 4
@@ -90,7 +144,7 @@ enum CoverLoader {
 
         guard top > 0 || left > 0 || bottom < height || right < width,
               let cropped = cg.cropping(to: CGRect(x: left, y: top, width: right - left, height: bottom - top))
-        else { return source }
-        return UIImage(cgImage: cropped, scale: source.scale, orientation: source.imageOrientation)
+        else { return prepared(cg, like: source) }
+        return prepared(cropped, like: source)
     }
 }

@@ -392,6 +392,8 @@ struct SearchResultsView: View {
     @State private var error: String?
     @State private var showingFilters = false
     @State private var loadedKey: TaskKey?
+    /// 条件を変えて読み直したとき、前の読み込みの結果を捨てるための番号。
+    @State private var generation = 0
     @State private var isPreparing = false
     @Environment(Router.self) private var router
     @Environment(\.currentTab) private var currentTab
@@ -575,29 +577,41 @@ struct SearchResultsView: View {
 
     private func reload() async {
         loadedKey = TaskKey(query: query, loggedIn: account.isLoggedIn)
+        generation += 1
+        let token = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if token == generation { isLoading = false } }
         do {
             let page = try await account.client.search(query)
+            guard token == generation else { return }
             videos = page.videos
             lastPage = page
             error = nil
         } catch {
+            guard token == generation else { return }
+            // 読み込みの途中で画面を離れたときは、戻ったときに読み直す。
+            if Task.isCancelled {
+                loadedKey = nil
+                return
+            }
             self.error = error.localizedDescription
         }
     }
 
     private func loadNext() async {
         guard !isLoading, let lastPage, lastPage.canLoadMore else { return }
+        let token = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if token == generation { isLoading = false } }
         do {
             let page = try await account.client.search(query, page: lastPage.page + 1)
+            guard token == generation else { return }
             let known = Set(videos.map(\.id))
             videos += page.videos.filter { !known.contains($0.id) }
             self.lastPage = page
             error = nil
         } catch {
+            guard token == generation else { return }
             self.error = error.localizedDescription
         }
     }

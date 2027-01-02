@@ -172,6 +172,8 @@ private struct GenreRankingView: View {
     @State private var isLoading = false
     @State private var error: String?
     @State private var loadedKey: String?
+    /// 期間やタグを変えて読み直したとき、前の読み込みの結果を捨てるための番号。
+    @State private var generation = 0
 
     private var key: String { "\(term.rawValue)|\(tag ?? "")" }
 
@@ -239,14 +241,18 @@ private struct GenreRankingView: View {
 
     private func reload() async {
         loadedKey = key
+        generation += 1
+        let token = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if token == generation { isLoading = false } }
         do {
             let page = try await account.client.ranking(genre.key, term: term, tag: tag)
+            guard token == generation else { return }
             videos = page.videos
             lastPage = page
             error = nil
         } catch {
+            guard token == generation else { return }
             // 読み込みの途中で隣のジャンルへ移ったときは、戻ったときに読み直す。
             if Task.isCancelled {
                 loadedKey = nil
@@ -258,15 +264,18 @@ private struct GenreRankingView: View {
 
     private func loadNext() async {
         guard !isLoading, let lastPage, lastPage.hasNext else { return }
+        let token = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if token == generation { isLoading = false } }
         do {
             let page = try await account.client.ranking(genre.key, term: term, tag: tag, page: lastPage.page + 1)
+            guard token == generation else { return }
             let known = Set(videos.map(\.id))
             videos += page.videos.filter { !known.contains($0.id) }
             self.lastPage = page
             error = nil
         } catch {
+            guard token == generation else { return }
             self.error = error.localizedDescription
         }
     }

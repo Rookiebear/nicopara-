@@ -54,7 +54,7 @@ final class MiniPlayerStore {
     /// 並びの前後の動画へ。移る先がなければ何もしない。
     func step(_ offset: Int) {
         guard let page, let target = queue?.item(offset, from: page.id) else { return }
-        page.player?.pause()
+        page.player?.finish()
         let opened = VideoPageModel(id: target.id, queue: queue)
         self.page = opened
         NowPlayingCenter.shared.activate(opened)
@@ -229,7 +229,11 @@ private struct MiniWindow: View {
             Button { store.close() } label: { icon("xmark") }
                 .accessibilityLabel("小さいプレイヤーを閉じる")
             Spacer(minLength: 0)
-            if let player = page.player {
+            if let player = page.player, player.failure != nil {
+                Button { Task { await page.reloadPlayback(account.client) } } label: { icon("arrow.clockwise") }
+                    .disabled(page.isStarting)
+                    .accessibilityLabel("再読み込み")
+            } else if let player = page.player {
                 let label: LocalizedStringKey = player.isPlaying ? "一時停止" : "再生"
                 Button { player.togglePlay() } label: { icon(player.isPlaying ? "pause.fill" : "play.fill") }
                     .accessibilityLabel(label)
@@ -339,8 +343,8 @@ private struct MiniPicture: View {
 
     private var danmaku: DanmakuContent? {
         guard settings.danmakuEnabled else { return nil }
-        let shown = page.danmaku(settings)
-        return DanmakuContent(comments: shown.comments, counts: shown.counts,
+        let shown = page.shownComments(settings)
+        return DanmakuContent(comments: shown.overlay, counts: shown.counts,
                               translations: page.danmakuTranslations(settings, translator), settings: settings.danmaku)
     }
 
@@ -357,7 +361,16 @@ private struct MiniPicture: View {
                     DanmakuOverlay(model: player, comments: danmaku.comments, counts: danmaku.counts,
                                    translations: danmaku.translations, settings: danmaku.settings)
                 }
-                if player.isBuffering { ProgressView().tint(.white) }
+                if player.failure != nil {
+                    Color.black.opacity(0.6)
+                    if page.isStarting {
+                        ProgressView().tint(.white)
+                    } else {
+                        Text("再生が止まりました").font(.footnote).foregroundStyle(.white)
+                    }
+                } else if player.isBuffering {
+                    ProgressView().tint(.white)
+                }
             } else if let message = page.loadError ?? page.playError {
                 Text(verbatim: message)
                     .font(.footnote)

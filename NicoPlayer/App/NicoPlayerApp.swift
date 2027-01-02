@@ -27,6 +27,8 @@ struct NicoPlayerApp: App {
     init() {
         // Play sound even when the ring/silent switch is on silent.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        // サムネイルなどを端末に残す量の上限。超えた分は、古いものから消える。
+        URLCache.shared = URLCache(memoryCapacity: 8 << 20, diskCapacity: 50 << 20)
     }
 
     var body: some Scene {
@@ -99,6 +101,7 @@ struct NicoPlayerApp: App {
             // Back from the background (e.g. after changing the avatar on the website): reload
             // the account so 我的 shows the new nickname / avatar.
             .onChange(of: scenePhase) {
+                if scenePhase != .active { progress.saveNow() }
                 switch scenePhase {
                 case .active:
                     Task {

@@ -30,7 +30,10 @@ final class VideoPageModel {
     private(set) var isStarting = false
     private(set) var playError: String?
 
-    private(set) var comments: [NicoComment] = []
+    private(set) var comments: [NicoComment] = [] {
+        didSet { commentsVersion += 1 }
+    }
+    @ObservationIgnored private var commentsVersion = 0
     private(set) var commentsLoaded = false
     private(set) var commentsError: String?
 
@@ -59,6 +62,14 @@ final class VideoPageModel {
     private var hasLoaded = false
     @ObservationIgnored private var progress: WatchProgressStore?
 
+    /// 映像を手放したときの状態。ページに戻ったとき、同じ場面で止まった状態に戻す。
+    private struct Parked {
+        var position: Double
+        var rate: Float
+        var isMirrored: Bool
+    }
+    @ObservationIgnored private var parked: Parked?
+
     /// 「最後まで再生した」を見張るための値。別のモデルに替わったときと区別する。
     struct EndMark: Equatable {
         var model: ObjectIdentifier
@@ -85,9 +96,19 @@ final class VideoPageModel {
         self.queue = queue
     }
 
-    /// 再生を止めて、コントロールセンターの欄も空ける。
-    func stop() {
+    /// 再生を止めて、コントロールセンターの欄も空ける。映像は読み込んだまま残す。
+    func pause() {
         player?.pause()
+        NowPlayingCenter.shared.clear(self)
+    }
+
+    /// 再生を止めて、読み込んだ映像も手放す。続けて開いた動画の分が、裏に溜まらないようにする。
+    func stop() {
+        if let player {
+            parked = Parked(position: player.currentTime, rate: player.playbackRate, isMirrored: player.isMirrored)
+            player.finish()
+            self.player = nil
+        }
         NowPlayingCenter.shared.clear(self)
     }
 
@@ -104,7 +125,11 @@ final class VideoPageModel {
     /// comments, related videos, uploader numbers and the series alongside.
     func load(_ client: NicoClient, autoplay: Bool = true,
               selection: (VideoInfo) -> HLSSelection = { _ in .automatic }, loadNG: Bool = false) async {
-        guard !hasLoaded || loadedSession != client.userSession else { return }
+        guard !hasLoaded || loadedSession != client.userSession else {
+            // 手放した映像を、止まった状態で読み込み直す。
+            if player == nil, parked != nil { await startPlayback(client, autoplay: false) }
+            return
+        }
         hasLoaded = true
         loadedSession = client.userSession
         do {
@@ -122,8 +147,12 @@ final class VideoPageModel {
         guard let info else { return }
 
         if player == nil {
-            self.selection = selection(info)
-            if autoplay { await startPlayback(client) }
+            if parked != nil {
+                await startPlayback(client, autoplay: false)
+            } else {
+                self.selection = selection(info)
+                if autoplay { await startPlayback(client) }
+            }
         }
 
         // 読み込みの途中で小窓にしても、コメントなどの取得を続ける。
@@ -153,9 +182,32 @@ final class VideoPageModel {
                    loadNG: settings.syncAccountNG)
     }
 
-    /// 映像に重ねるコメント。NGを除き、同じものをまとめる。動画ページと小窓で共通。
-    func danmaku(_ settings: AppSettings) -> (comments: [NicoComment], counts: [String: Int]) {
-        DanmakuFilter.forOverlay(comments, settings.filterOptions(ng: ngItems))
+    /// NGを当てはめたコメント。コメントか設定が変わるまで、同じ結果を使い回す。
+    struct ShownComments {
+        fileprivate var version: Int
+        fileprivate var options: DanmakuFilterOptions
+        /// 映像に重ねるもの。同じものはまとめ、`counts` に数を入れる。
+        var overlay: [NicoComment]
+        var counts: [String: Int]
+        /// 一覧に出すもの。
+        var list: [NicoComment]
+        /// 場面ごとのコメントの多さ(0〜1)。
+        var heat: [Double]
+    }
+    @ObservationIgnored private var lastShown: ShownComments?
+
+    /// 動画ページ、全画面、小窓で共通。
+    func shownComments(_ settings: AppSettings) -> ShownComments {
+        let comments = self.comments // 使い回すときも読んで、画面が変化を見張れるようにする。
+        let options = settings.filterOptions(ng: ngItems)
+        if let lastShown, lastShown.version == commentsVersion, lastShown.options == options { return lastShown }
+        let overlay = DanmakuFilter.forOverlay(comments, options)
+        let list = DanmakuFilter.forList(comments, options)
+        let shown = ShownComments(version: commentsVersion, options: options, overlay: overlay.comments,
+                                  counts: overlay.counts, list: list,
+                                  heat: CommentHeat.levels(list, duration: info?.duration ?? 0))
+        lastShown = shown
+        return shown
     }
 
     /// 上下に固定するコメントの翻訳(コメントのID → 訳文)。
@@ -170,29 +222,59 @@ final class VideoPageModel {
         return result
     }
 
-    func startPlayback(_ client: NicoClient) async {
-        guard let info, !isStarting else { return }
+    func startPlayback(_ client: NicoClient, autoplay: Bool = true) async {
+        guard var info, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
+        let parked = self.parked
         do {
+            // 時間がたつと再生用の鍵が切れるので、戻ってきたときと、失敗のあとは取り直す。
+            if parked != nil || playError != nil {
+                info = try await client.videoInfo(id)
+                self.info = info
+            }
             let playback = try await client.hlsPlayback(for: info, selection: selection)
             let model = PlayerModel(fallbackDuration: info.duration)
             model.boostRate = boostRate
             model.loops = loops
+            if let parked {
+                model.playbackRate = parked.rate
+                model.isMirrored = parked.isMirrored
+            }
             model.onEnded = { [weak self] in self?.endedCount += 1 }
             model.onProgress = { [id = self.id, weak progress = self.progress] position, duration in
                 progress?.record(id, position: position, duration: duration)
             }
             model.onPlaybackChange = { [weak self] in self?.updateNowPlaying() }
             model.load(playback.url, cookies: playback.httpCookies,
-                       startAt: PlaybackHandoff.take(for: id) ?? progress?.resumePosition(for: id) ?? 0)
+                       startAt: PlaybackHandoff.take(for: id) ?? parked?.position ?? progress?.resumePosition(for: id) ?? 0,
+                       autoplay: autoplay)
             player = model
+            self.parked = nil
             playError = nil
             updateNowPlaying()
             // As the site's player does: count the view and add it to the account's history.
-            try? await client.reportPlayback(of: info)
+            // 戻ってきて読み直しただけなら、もう一度は数えない。
+            if parked == nil { try? await client.reportPlayback(of: info) }
         } catch {
             playError = error.localizedDescription
+        }
+    }
+
+    /// 再生が途中で止まったとき、再生用のURLを取り直して、同じ位置から続ける。
+    func reloadPlayback(_ client: NicoClient) async {
+        guard let player, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
+        do {
+            let info = try await client.videoInfo(id)
+            let playback = try await client.hlsPlayback(for: info, selection: selection)
+            // 待っている間にページを閉じていたら、始めない。
+            guard self.player === player else { return }
+            self.info = info
+            player.load(playback.url, cookies: playback.httpCookies, startAt: player.currentTime)
+        } catch {
+            player.fail(error.localizedDescription)
         }
     }
 

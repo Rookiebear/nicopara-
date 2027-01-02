@@ -23,6 +23,9 @@ final class AppSettings {
     /// 全画面の右下に「コメント入力」を出す。
     var showsCommentButton: Bool { didSet { save(showsCommentButton, "showsCommentButton") } }
 
+    /// シークバーの上に、コメントの多い場面のグラフを出す。
+    var showsHeatGraph: Bool { didSet { save(showsHeatGraph, "showsHeatGraph") } }
+
     // MARK: 弹幕 · 屏蔽
     var hideFixed: Bool { didSet { save(hideFixed, "hideFixed") } }
     var hideScrolling: Bool { didSet { save(hideScrolling, "hideScrolling") } }
@@ -75,7 +78,7 @@ final class AppSettings {
         defaults.register(defaults: [
             "danmakuEnabled": true, "danmakuOpacity": 0.92, "danmakuScale": 1.0, "danmakuArea": 1.0,
             "danmakuSpeed": 1.0, "danmakuMaxOnScreen": 80, "danmakuStroke": "shadow",
-            "showsCommentButton": true,
+            "showsCommentButton": true, "showsHeatGraph": true,
             "hideFixed": false, "hideScrolling": false, "hideEasy": false, "hideOwner": false,
             "mergeDuplicates": false, "countDuplicates": true, "ngLevel": "medium", "syncAccountNG": true,
             "autoplay": true, "boostRate": 2.0, "loopPlayback": false, "autoplayNext": false, "autoPictureInPicture": true,
@@ -93,6 +96,7 @@ final class AppSettings {
         danmakuMaxOnScreen = defaults.integer(forKey: "danmakuMaxOnScreen")
         danmakuStroke = DanmakuSettings.Stroke(rawValue: defaults.string(forKey: "danmakuStroke") ?? "") ?? .shadow
         showsCommentButton = defaults.bool(forKey: "showsCommentButton")
+        showsHeatGraph = defaults.bool(forKey: "showsHeatGraph")
         hideFixed = defaults.bool(forKey: "hideFixed")
         hideScrolling = defaults.bool(forKey: "hideScrolling")
         hideEasy = defaults.bool(forKey: "hideEasy")

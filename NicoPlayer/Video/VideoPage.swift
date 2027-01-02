@@ -75,14 +75,22 @@ struct VideoPage: View {
         // 別の動画を開いたときと、ページを閉じたときは止める。全画面と小窓では続ける。
         .onDisappear {
             guard !isFullscreen, mini.page !== page else { return }
-            if continuesInMini { mini.keep(page, queue: queue, from: nil) } else { page.stop() }
+            if continuesInMini {
+                mini.keep(page, queue: queue, from: nil)
+            } else if isCovered, !router.isVideoOnTop(in: currentTab) {
+                page.pause() // すぐ戻ってくることが多いので、映像は残しておく。
+            } else {
+                page.stop()
+            }
         }
         .fullScreenCover(isPresented: $isFullscreen, onDismiss: { OrientationLock.set(.portrait) }) {
             if let player = page.player {
+                let shown = page.shownComments(settings)
                 FullscreenPlayer(
                     page: page, model: player, title: page.info?.title ?? "",
-                    danmaku: overlay.comments, danmakuCounts: overlay.counts,
-                    danmakuTranslations: overlayTranslations, quality: qualityOptions,
+                    danmaku: shown.overlay, danmakuCounts: shown.counts,
+                    danmakuTranslations: overlayTranslations, heat: heat(shown), quality: qualityOptions,
+                    onReload: reloadPlayback,
                     onExit: toggleFullscreen,
                     onPrevious: step(-1), onNext: step(1)
                 )
@@ -106,7 +114,7 @@ struct VideoPage: View {
                     .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
             }
             if showingComments {
-                CommentsPanel(page: page, comments: listComments, onSeek: { seconds in
+                CommentsPanel(page: page, comments: page.shownComments(settings).list, onSeek: { seconds in
                     page.player?.seek(to: seconds)
                     page.player?.play()
                 }, onClose: { setComments(visible: false) })
@@ -129,11 +137,13 @@ struct VideoPage: View {
                 Color.black
                 CoverImage(url: page.info?.thumbnailURL)
             } else if let player = page.player {
+                let shown = page.shownComments(settings)
                 PlayerSurface(
                     model: player, title: page.info?.title ?? "", isFullscreen: false,
-                    danmaku: overlay.comments, danmakuCounts: overlay.counts,
-                    danmakuTranslations: overlayTranslations,
+                    danmaku: shown.overlay, danmakuCounts: shown.counts,
+                    danmakuTranslations: overlayTranslations, heat: heat(shown),
                     quality: qualityOptions,
+                    isReloading: page.isStarting, onReload: reloadPlayback,
                     onBack: close,
                     onPull: onPull,
                     onPrevious: step(-1), onNext: step(1),
@@ -144,12 +154,6 @@ struct VideoPage: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .overlay(alignment: .bottomLeading) {
-            if let failure = page.player?.failure {
-                Text(failure).font(.footnote).foregroundStyle(.white).padding(6)
-                    .background(.red.opacity(0.8), in: .rect(cornerRadius: 6)).padding(6)
-            }
-        }
         .modifier(PulledPicture(pull: pull))
     }
 
@@ -285,6 +289,11 @@ struct VideoPage: View {
         )
     }
 
+    /// 再生が途中で止まったとき、同じ位置から読み込み直す。
+    private func reloadPlayback() {
+        Task { await page.reloadPlayback(account.client) }
+    }
+
     /// 最後まで再生したあと。連続再生なら並びの次へ進む。そうでなければ「次の動画を自動再生」がオンの
     /// ときだけ、並びの次、シリーズの次、関連動画の順に探す。
     private func playNext() {
@@ -293,10 +302,11 @@ struct VideoPage: View {
             step(1)?()
             return
         }
+        let ended = page
         Task {
-            guard let next = await page.nextVideo(account.client) else { return }
-            if isFullscreen { toggleFullscreen() }
-            router.push(next, in: currentTab)
+            // 探している間に別の動画へ移っていたら、何もしない。
+            guard let next = await ended.nextVideo(account.client), page === ended, !isCovered else { return }
+            move(to: next)
         }
     }
 
@@ -314,7 +324,7 @@ struct VideoPage: View {
     }
 
     private func move(to id: VideoID) {
-        page.player?.pause()
+        page.player?.finish()
         showingDetails = false
         let opened = VideoPageModel(id: id, queue: queue)
         page = opened
@@ -345,15 +355,8 @@ struct VideoPage: View {
 
     // MARK: Danmaku
 
-    private var filterOptions: DanmakuFilterOptions { settings.filterOptions(ng: page.ngItems) }
-
-    /// What the overlay draws: 屏蔽 applied, duplicates merged.
-    private var overlay: (comments: [NicoComment], counts: [String: Int]) { page.danmaku(settings) }
-
-    /// What the 弹幕 list shows: NG and pools filtered, on-screen type blocks not.
-    private var listComments: [NicoComment] {
-        DanmakuFilter.forList(page.comments, filterOptions)
-    }
+    /// シークバーの上に出す、場面ごとのコメントの多さ。
+    private func heat(_ shown: VideoPageModel.ShownComments) -> [Double] { settings.showsHeatGraph ? shown.heat : [] }
 
     /// Translations for the top / bottom danmaku on screen (comment ID → text).
     private var overlayTranslations: [String: String] { page.danmakuTranslations(settings, translator) }
@@ -381,7 +384,9 @@ struct FullscreenPlayer: View {
     var danmaku: [NicoComment] = []
     var danmakuCounts: [String: Int] = [:]
     var danmakuTranslations: [String: String] = [:]
+    var heat: [Double] = []
     var quality = PlayerQualityOptions()
+    var onReload: (() -> Void)?
     let onExit: () -> Void
     var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
@@ -395,7 +400,8 @@ struct FullscreenPlayer: View {
             HiddenVolumeView().frame(width: 1, height: 1)
             PlayerSurface(model: model, title: title, isFullscreen: true, danmaku: danmaku,
                           danmakuCounts: danmakuCounts, danmakuTranslations: danmakuTranslations,
-                          quality: quality, onPrevious: onPrevious, onNext: onNext,
+                          heat: heat, quality: quality, isReloading: page.isStarting, onReload: onReload,
+                          onPrevious: onPrevious, onNext: onNext,
                           onComment: { isComposing = true }, onToggleFullscreen: onExit)
                 .ignoresSafeArea()
             if isComposing {

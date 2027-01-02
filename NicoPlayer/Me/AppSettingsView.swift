@@ -161,6 +161,7 @@ struct DanmakuSettingsForm: View {
                     Text("縁取り").tag(DanmakuSettings.Stroke.outline)
                     Text("なし").tag(DanmakuSettings.Stroke.none)
                 }
+                Toggle("盛り上がりグラフ", isOn: $settings.showsHeatGraph)
             }
 
             Section("非表示") {

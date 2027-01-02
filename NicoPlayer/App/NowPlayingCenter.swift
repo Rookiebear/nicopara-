@@ -1,3 +1,4 @@
+import AVFoundation
 import MediaPlayer
 import UIKit
 
@@ -43,7 +44,15 @@ final class NowPlayingCenter {
     /// 最後に取りに行った画像。失敗しても、同じものを何度も取りに行かない。
     private var requestedArtwork: URL?
 
-    private init() { setUpCommands() }
+    /// 再生が止まった時刻。再生中ならnil。
+    private var stoppedAt: Date?
+    /// 電話などで止まったので、終わったら再生を再開する。
+    private var resumesAfterInterruption = false
+
+    private init() {
+        setUpCommands()
+        watchInterruptions()
+    }
 
     /// 欄を受け持つ。
     func activate(_ source: any NowPlayingSource) {
@@ -66,6 +75,12 @@ final class NowPlayingCenter {
 
     private func publish() {
         guard let info = source?.nowPlayingInfo else { return }
+        if info.rate > 0 {
+            stoppedAt = nil
+            resumesAfterInterruption = false
+        } else if stoppedAt == nil {
+            stoppedAt = .now
+        }
         let mediaType: MPNowPlayingInfoMediaType = info.isVideo ? .video : .audio
         var shown: [String: Any] = [
             MPMediaItemPropertyTitle: info.title,
@@ -108,6 +123,33 @@ final class NowPlayingCenter {
     /// 渡すとアプリが落ちるので、外で作る。
     nonisolated private static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    // MARK: 電話やアラームによる中断
+
+    private func watchInterruptions() {
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            MainActor.assumeIsolated { self?.interrupted(type: type, options: options) }
+        }
+    }
+
+    private func interrupted(type: UInt?, options: UInt) {
+        switch type.flatMap({ AVAudioSession.InterruptionType(rawValue: $0) }) {
+        case .began:
+            // 知らせが届く前に、iOSが再生を止めていることがある。直前まで再生していたら、再開の対象にする。
+            resumesAfterInterruption = source != nil && (stoppedAt.map { Date.now.timeIntervalSince($0) < 1 } ?? true)
+        case .ended:
+            guard resumesAfterInterruption else { return }
+            resumesAfterInterruption = false
+            guard AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) else { return }
+            try? AVAudioSession.sharedInstance().setActive(true)
+            source?.handle(.play)
+        default: break
+        }
     }
 
     // MARK: ボタン

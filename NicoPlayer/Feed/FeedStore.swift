@@ -25,6 +25,8 @@ final class FeedStore {
     }
 
     private static let fileURL = URL.applicationSupportDirectory.appending(path: "feed.json")
+    /// 端末に残す件数。読み足すほどファイルが大きくなり、書き出しも遅くなるのを防ぐ。
+    private static let savedLimit = 100
 
     /// Shows the saved feed if there is one for this login; fetches only when there is none.
     func loadIfNeeded(_ client: NicoClient) async {
@@ -66,7 +68,8 @@ final class FeedStore {
                 seen.formUnion(fresh.map(\.id))
             }
             error = nil
-            save()
+            // 残すのは先頭だけなので、そこが変わらないときは書き直さない。
+            if videos.count - fresh.count < Self.savedLimit { save() }
         } catch {
             self.error = error.localizedDescription
         }
@@ -76,10 +79,15 @@ final class FeedStore {
         guard let data = try? Data(contentsOf: Self.fileURL),
               let saved = try? JSONDecoder().decode(Saved.self, from: data),
               saved.owner == key else { return }
-        videos = saved.videos
-        seen = Set(saved.videos.map(\.id))
-        reachedEnd = saved.reachedEnd
+        videos = Array(saved.videos.prefix(Self.savedLimit))
+        seen = Set(videos.map(\.id))
         owner = saved.owner
+        reachedEnd = saved.reachedEnd
+        // 上限を付ける前の版が残した、大きいファイルを小さくする。
+        if videos.count < saved.videos.count {
+            reachedEnd = false
+            save()
+        }
     }
 
     private func save() {
@@ -88,7 +96,9 @@ final class FeedStore {
             try FileManager.default.createDirectory(
                 at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try JSONEncoder().encode(Saved(owner: owner, videos: videos, reachedEnd: reachedEnd))
+            let isCut = videos.count > Self.savedLimit
+            try JSONEncoder().encode(Saved(owner: owner, videos: Array(videos.prefix(Self.savedLimit)),
+                                           reachedEnd: reachedEnd && !isCut))
                 .write(to: Self.fileURL, options: .atomic)
         } catch {
             // A cache only: losing it means one extra fetch on next launch.

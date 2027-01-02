@@ -16,6 +16,8 @@ struct UserPageView: View {
     @State private var error: String?
     /// The sort the list was loaded with; coming back from a video must not reload it.
     @State private var loadedSort: String?
+    /// 並べ替えて読み直したとき、前の読み込みの結果を捨てるための番号。
+    @State private var generation = 0
 
     private var shown: NicoUser { profile ?? user }
 
@@ -94,31 +96,43 @@ struct UserPageView: View {
 
     private func reload() async {
         loadedSort = sortKey
+        generation += 1
+        let token = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if token == generation { isLoading = false } }
         // The profile is a nicety (icon, premium); the video list is what matters.
         if profile == nil { profile = try? await account.client.user(user.id) }
         do {
             let page = try await account.client.userVideos(user.id, sort: sort, order: order)
+            guard token == generation else { return }
             videos = page.videos
             lastPage = page
             error = nil
         } catch {
+            guard token == generation else { return }
+            // 読み込みの途中で画面を離れたときは、戻ったときに読み直す。
+            if Task.isCancelled {
+                loadedSort = nil
+                return
+            }
             self.error = error.localizedDescription
         }
     }
 
     private func loadNext() async {
         guard !isLoading, let lastPage, lastPage.canLoadMore else { return }
+        let token = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if token == generation { isLoading = false } }
         do {
             let page = try await account.client.userVideos(user.id, sort: sort, order: order, page: lastPage.page + 1)
+            guard token == generation else { return }
             let known = Set(videos.map(\.id))
             videos += page.videos.filter { !known.contains($0.id) }
             self.lastPage = page
             error = nil
         } catch {
+            guard token == generation else { return }
             self.error = error.localizedDescription
         }
     }

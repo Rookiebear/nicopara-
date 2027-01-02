@@ -66,6 +66,9 @@ struct LocalListView: View {
                     .foregroundStyle(.secondary)
                     .font(.footnote)
             }
+            if let notice = library.loadNotice {
+                Text(verbatim: notice).foregroundStyle(Theme.secondaryText).font(.footnote)
+            }
             if let error = library.saveError {
                 Text(error).foregroundStyle(.red).font(.footnote)
             }
@@ -164,7 +167,7 @@ private struct GroupManager: View {
                 Section {
                     ForEach(library.groups, id: \.self) { name in
                         HStack {
-                            Text(name)
+                            Text(verbatim: library.displayName(name))
                             Spacer()
                             Text("\(library.count(in: name))").foregroundStyle(.secondary)
                         }

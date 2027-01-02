@@ -12,6 +12,17 @@ public enum NicoError: Error, Sendable, Equatable {
     case notPlayable
 }
 
+extension NicoError {
+    /// 動画のせいではなく、通信かサーバーの一時的な問題。時間をおけば通ることがある。
+    public var isConnectionProblem: Bool {
+        switch self {
+        case .network: true
+        case .http(let status): status >= 500
+        default: false
+        }
+    }
+}
+
 extension NicoError: LocalizedError {
     public var errorDescription: String? {
         switch self {

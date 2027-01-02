@@ -67,6 +67,15 @@ final class DanmakuLayout {
         var width: CGFloat
     }
 
+    /// 文字の大きさを決めるもの。
+    private struct TextKey: Hashable {
+        var text: String
+        var fontSize: CGFloat
+        var isTranslation: Bool
+    }
+    /// 測った文字の大きさ。毎フレーム測り直すと、コメントの多い動画で重くなる。
+    private var measured: [TextKey: CGSize] = [:]
+
     private var size: CGSize = .zero
     private var layoutKey = ""
     private var scrollDuration = DanmakuLayout.scrollMs
@@ -95,10 +104,16 @@ final class DanmakuLayout {
             .system(size: size, weight: isTranslation ? .semibold : .bold)
         }
         let measuring = context
+        // 翻訳は画面の幅で折り返すので、幅が変わったら測り直す。
+        if size.width != self.size.width || measured.count > 1000 { measured = [:] }
         let sprites = self.sprites(size: size, timeMs: now, comments: comments, counts: counts,
                                    translations: translations, settings: settings) { text, fontSize, isTranslation in
-            measuring.resolve(Text(text).font(font(fontSize, isTranslation)))
+            let key = TextKey(text: text, fontSize: fontSize, isTranslation: isTranslation)
+            if let known = self.measured[key] { return known }
+            let result = measuring.resolve(Text(text).font(font(fontSize, isTranslation)))
                 .measure(in: CGSize(width: isTranslation ? size.width : CGFloat.infinity, height: CGFloat.infinity))
+            self.measured[key] = result
+            return result
         }
         var shadowed = context
         if settings.stroke == .shadow {

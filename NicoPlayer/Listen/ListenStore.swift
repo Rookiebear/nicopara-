@@ -63,13 +63,17 @@ final class ListenStore {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var failureObserver: NSObjectProtocol?
+    @ObservationIgnored private var itemObservation: NSKeyValueObservation?
+    /// 通信が切れて止まったときの位置。再生ボタンで、ここから続ける。
+    @ObservationIgnored private var resumePosition: Double = 0
 
     init() {
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
         ) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self, !self.isScrubbing, time.seconds.isFinite else { return }
+                guard let self, !self.isScrubbing, self.player.currentItem != nil, time.seconds.isFinite else { return }
                 self.currentTime = time.seconds
             }
         }
@@ -87,6 +91,15 @@ final class ListenStore {
             MainActor.assumeIsolated {
                 guard let self, item === self.player.currentItem else { return }
                 Task { await self.trackEnded() }
+            }
+        }
+        failureObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let item = notification.object as? AVPlayerItem
+            MainActor.assumeIsolated {
+                guard let self, item === self.player.currentItem else { return }
+                self.waitForConnection(at: self.currentTime)
             }
         }
     }
@@ -129,7 +142,7 @@ final class ListenStore {
         if isPlaying {
             player.pause()
         } else if player.currentItem == nil, let index {
-            Task { await play(at: index) }
+            Task { await play(at: index, from: resumePosition) }
         } else {
             player.play()
         }
@@ -137,6 +150,7 @@ final class ListenStore {
 
     func seek(to seconds: Double) {
         currentTime = seconds
+        resumePosition = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         updateNowPlaying()
     }
@@ -149,14 +163,15 @@ final class ListenStore {
         await advance(by: -1)
     }
 
-    func play(at queueIndex: Int) async {
+    func play(at queueIndex: Int, from position: Double = 0) async {
         guard queue.indices.contains(queueIndex) else { return }
         generation += 1
         let token = generation
         index = queueIndex
         info = nil
         error = nil
-        currentTime = 0
+        currentTime = position
+        resumePosition = position
         duration = Double(queue[queueIndex].duration)
         isLoading = true
         NowPlayingCenter.shared.activate(self)
@@ -173,7 +188,17 @@ final class ListenStore {
             let playback = try await client.hlsPlayback(for: info, selection: audioSelection(for: info))
             guard token == generation else { return }
             let asset = AVURLAsset(url: playback.url, options: [AVURLAssetHTTPCookiesKey: playback.httpCookies])
-            player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+            let item = AVPlayerItem(asset: asset)
+            if position > 0 {
+                item.seek(to: CMTime(seconds: position, preferredTimescale: 600), completionHandler: nil)
+            }
+            itemObservation = Self.observeFailure(item) { [weak self] in
+                Task { @MainActor in
+                    guard let self, token == self.generation, self.player.currentItem != nil else { return }
+                    self.waitForConnection(at: self.currentTime)
+                }
+            }
+            player.replaceCurrentItem(with: item)
             player.play()
             failuresInARow = 0
             updateNowPlaying()
@@ -181,6 +206,11 @@ final class ListenStore {
             try? await client.reportPlayback(of: info)
         } catch {
             guard token == generation else { return }
+            // 通信の問題なら、次の曲も読めない。飛ばさずに止まって待つ。
+            if (error as? NicoError)?.isConnectionProblem == true {
+                waitForConnection(at: position)
+                return
+            }
             // Members-only, region-locked, deleted…: skip to the next one.
             failuresInARow += 1
             if failuresInARow < queue.count {
@@ -190,6 +220,17 @@ final class ListenStore {
                 failuresInARow = 0
             }
         }
+    }
+
+    /// 通信が切れたとき。今の曲のまま止め、再生ボタンで続きから読み込み直せるようにする。
+    private func waitForConnection(at position: Double) {
+        itemObservation = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        currentTime = position
+        resumePosition = position
+        error = "通信できないため止めました。再生ボタンを押すと、続きから読み込みます。"
+        updateNowPlaying()
     }
 
     func remove(at queueIndex: Int) {
@@ -314,6 +355,14 @@ final class ListenStore {
 
     // The system calls this back on its own threads. Built outside the main actor, so the
     // callback isn't tied to it (Swift stops the app if a main-actor closure runs elsewhere).
+
+    nonisolated private static func observeFailure(
+        _ item: AVPlayerItem, _ handler: @escaping @Sendable () -> Void
+    ) -> NSKeyValueObservation {
+        item.observe(\.status, options: [.new]) { item, _ in
+            if item.status == .failed { handler() }
+        }
+    }
 
     nonisolated private static func observePlaying(
         _ player: AVPlayer, _ handler: @escaping @Sendable (Bool) -> Void

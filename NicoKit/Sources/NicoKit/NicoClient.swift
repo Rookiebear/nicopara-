@@ -49,13 +49,39 @@ public struct NicoClient: Sendable {
         try await send(request)
     }
 
+    /// 読み取り(GET)だけは、一時的に失敗したら少し待って1回だけやり直す。
+    /// 投稿やいいねなどの書き込みは、届いたかもしれないので、やり直さない。
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse?) {
-        do {
-            let (data, response) = try await session.data(for: request)
-            return (data, response as? HTTPURLResponse)
-        } catch {
-            throw NicoError.network(error.localizedDescription)
+        var canRetry = request.httpMethod == "GET"
+        while true {
+            do {
+                let (data, response) = try await session.data(for: request)
+                let http = response as? HTTPURLResponse
+                if canRetry, let status = http?.statusCode, Self.retriedStatuses.contains(status), await Self.waitToRetry() {
+                    canRetry = false
+                    continue
+                }
+                return (data, http)
+            } catch {
+                if canRetry, let code = (error as? URLError)?.code, Self.retriedErrors.contains(code), await Self.waitToRetry() {
+                    canRetry = false
+                    continue
+                }
+                throw NicoError.network(error.localizedDescription)
+            }
         }
+    }
+
+    /// すぐにやり直せば通ることがある失敗。時間切れは、もう十分待っているので含めない。
+    private static let retriedErrors: Set<URLError.Code> = [
+        .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+    ]
+
+    private static let retriedStatuses: Set<Int> = [502, 503, 504]
+
+    /// 待っている間に取り消されたらfalse。
+    private static func waitToRetry() async -> Bool {
+        (try? await Task.sleep(for: .milliseconds(500))) != nil
     }
 
     /// Maps a body that is not the expected JSON to an HTTP error when the status explains it.

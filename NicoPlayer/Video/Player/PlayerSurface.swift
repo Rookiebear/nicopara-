@@ -29,7 +29,12 @@ struct PlayerSurface: View {
     var danmakuCounts: [String: Int] = [:]
     /// Translations of top / bottom danmaku (comment ID → text), drawn as an extra local line.
     var danmakuTranslations: [String: String] = [:]
+    /// 場面ごとのコメントの多さ(0〜1)。空なら出さない。
+    var heat: [Double] = []
     var quality = PlayerQualityOptions()
+    /// 途中で止まった再生を、同じ位置から読み込み直す。
+    var isReloading = false
+    var onReload: (() -> Void)?
     /// 縦向きだけ: 左上の「閉じる」。操作ボタンと一緒に出る。
     var onBack: (() -> Void)?
     /// 縦向きだけ: 映像を下へ引っ張って小窓にする操作。nilなら何もしない。
@@ -81,13 +86,15 @@ struct PlayerSurface: View {
                 adjustsAtEdges: isFullscreen
             )
 
-            if model.isBuffering && !model.isBoosted {
+            if model.isBuffering, !model.isBoosted, model.failure == nil {
                 ProgressView().tint(.white).controlSize(.large)
             }
 
             if controlsVisible {
                 controls.transition(.opacity)
             }
+
+            if let failure = model.failure { failurePanel(failure) }
 
             VStack {
                 if model.isBoosted {
@@ -163,19 +170,8 @@ struct PlayerSurface: View {
         ZStack {
             Color.black.opacity(0.4).allowsHitTesting(false)
 
-            HStack(spacing: isQueued ? 12 : 32) {
-                if isQueued { queueButton("backward.end.fill", label: "前の動画", action: onPrevious) }
-                skipButton(-10, icon: "gobackward.10", label: "10秒戻る")
-                Button { model.togglePlay(); scheduleHide() } label: {
-                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.largeTitle)
-                        .frame(width: 64, height: 64)
-                        .contentShape(.rect)
-                }
-                .accessibilityLabel(model.isPlaying ? "一時停止" : "再生")
-                skipButton(10, icon: "goforward.10", label: "10秒進む")
-                if isQueued { queueButton("forward.end.fill", label: "次の動画", action: onNext) }
-            }
+            // 再生できなくなったときは、ここに理由と「再読み込み」が出る。
+            if model.failure == nil { inlineCenter }
 
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -195,9 +191,48 @@ struct PlayerSurface: View {
                 }
                 .padding(.leading, 12)
                 .padding(.trailing, 4)
-                PlayerSeekBar(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
+                PlayerSeekBar(model: model, heat: heat, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
             }
         }
+    }
+
+    /// 中央の、再生と10秒送り、並びの前後。
+    private var inlineCenter: some View {
+        HStack(spacing: isQueued ? 12 : 32) {
+            if isQueued { queueButton("backward.end.fill", label: "前の動画", action: onPrevious) }
+            skipButton(-10, icon: "gobackward.10", label: "10秒戻る")
+            Button { model.togglePlay(); scheduleHide() } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.largeTitle)
+                    .frame(width: 64, height: 64)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel(model.isPlaying ? "一時停止" : "再生")
+            skipButton(10, icon: "goforward.10", label: "10秒進む")
+            if isQueued { queueButton("forward.end.fill", label: "次の動画", action: onNext) }
+        }
+    }
+
+    /// 再生が途中で止まったときの、理由と「再読み込み」。
+    private func failurePanel(_ message: String) -> some View {
+        VStack(spacing: 6) {
+            Text(verbatim: message).font(.footnote).lineLimit(3).multilineTextAlignment(.center)
+            if let onReload {
+                Button(action: onReload) {
+                    Text("再読み込み")
+                        .opacity(isReloading ? 0 : 1)
+                        .overlay { if isReloading { ProgressView().tint(.white) } }
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(settings.accentFill)
+                .disabled(isReloading)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(12)
+        .background(.black.opacity(0.75), in: .rect(cornerRadius: 10))
+        .frame(maxWidth: 320)
     }
 
     private var fullscreenControls: some View {
@@ -225,7 +260,7 @@ struct PlayerSurface: View {
                     queueButton("backward.end.fill", label: "前の動画", action: onPrevious)
                     queueButton("forward.end.fill", label: "次の動画", action: onNext)
                 }
-                PlayerProgress(model: model, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
+                PlayerProgress(model: model, heat: heat, onScrubStart: { hideTask?.cancel() }, onScrubEnd: scheduleHide)
                 danmakuToggle
                 if settings.showsCommentButton, let onComment { commentButton(onComment) }
                 fullscreenButton
@@ -541,6 +576,7 @@ struct PlayerSurface: View {
 /// only redraws this, not the rest of the controls; redrawing the ⚙ menu made it flicker.
 private struct PlayerProgress: View {
     let model: PlayerModel
+    let heat: [Double]
     let onScrubStart: () -> Void
     let onScrubEnd: () -> Void
     @State private var scrubValue: Double = 0
@@ -567,6 +603,8 @@ private struct PlayerProgress: View {
                     onScrubEnd()
                 }
             }
+            // 山の底を、つまみの通る線に合わせる。
+            .background { HeatGraph(levels: heat).frame(height: 18).offset(y: -10) }
 
             Text(PlayerModel.format(model.duration))
                 .font(.footnote.monospacedDigit())
@@ -588,6 +626,7 @@ private struct PlayerTime: View {
 /// 線は細いが、上に透明な余白を足して触りやすくする。
 private struct PlayerSeekBar: View {
     let model: PlayerModel
+    let heat: [Double]
     let onScrubStart: () -> Void
     let onScrubEnd: () -> Void
     /// ドラッグ中の位置(0〜1)。離すまで再生位置は変えない。
@@ -611,6 +650,7 @@ private struct PlayerSeekBar: View {
             let width = geometry.size.width
             ZStack(alignment: .bottomLeading) {
                 Color.clear
+                HeatGraph(levels: heat).frame(height: 24).offset(y: -4)
                 Rectangle().fill(.white.opacity(0.3)).frame(height: 4)
                 Rectangle().fill(.white.opacity(0.6)).frame(width: width * buffered, height: 4)
                 Rectangle().fill(Theme.seekBar).frame(width: width * played, height: 4)
