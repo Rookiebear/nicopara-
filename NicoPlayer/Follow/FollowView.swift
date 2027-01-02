@@ -289,11 +289,23 @@ private struct FollowUploadRow: View {
 struct UserIcon: View {
     let url: URL?
     let size: CGFloat
+    @State private var loaded: (url: URL, image: UIImage)?
+
+    private var shown: UIImage? {
+        if let loaded, loaded.url == url { return loaded.image }
+        return url.flatMap { CoverLoader.cached($0) }
+    }
 
     var body: some View {
-        AsyncImage(url: url) { $0.resizable() } placeholder: { Theme.chip }
-            .frame(width: size, height: size)
-            .clipShape(.circle)
+        ZStack {
+            if let shown { Image(uiImage: shown).resizable().scaledToFill() } else { Theme.chip }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .task(id: url) {
+            guard let url, let image = await CoverLoader.image(for: url, trims: false) else { return }
+            loaded = (url, image)
+        }
     }
 }
 
@@ -302,9 +314,7 @@ struct UserRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: user.iconURL) { $0.resizable() } placeholder: { Color.secondary.opacity(0.2) }
-                .frame(width: 44, height: 44)
-                .clipShape(.circle)
+            UserIcon(url: user.iconURL, size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(user.nickname).font(.body.weight(.medium)).lineLimit(1)

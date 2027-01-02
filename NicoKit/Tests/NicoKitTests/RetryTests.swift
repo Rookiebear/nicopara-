@@ -59,6 +59,15 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(StubProtocol.count("busy.test") == 2)
     }
 
+    /// コメントの取得のように、POSTでも読むだけのものは、やり直す。
+    @Test func retriesReadingWithPost() async throws {
+        StubProtocol.prepare("read.test", [.status(503), .status(200)])
+        let request = client.request(URL(string: "https://read.test/")!, method: "POST")
+        let status = try await client.sendRaw(request, isReading: true).1?.statusCode
+        #expect(status == 200)
+        #expect(StubProtocol.count("read.test") == 2)
+    }
+
     @Test func givesUpAfterSecondFailure() async {
         StubProtocol.prepare("down.test", [.failure(.networkConnectionLost)])
         await #expect(throws: NicoError.self) { try await send("down.test", method: "GET") }

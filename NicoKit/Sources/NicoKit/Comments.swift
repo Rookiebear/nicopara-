@@ -131,7 +131,8 @@ extension NicoClient {
         request.setValue("\(Self.baseURL)/", forHTTPHeaderField: "Referer")
         request.setValue("others", forHTTPHeaderField: "X-Client-Os-Type")
         request.httpBody = try JSONEncoder().encode(Body(params: source.params, threadKey: source.threadKey))
-        let (data, response) = try await sendRaw(request)
+        // POSTだが、コメントを読むだけ。
+        let (data, response) = try await sendRaw(request, isReading: true)
         do {
             return try NicoComment.parse(threads: data)
         } catch NicoError.decoding(let detail) {

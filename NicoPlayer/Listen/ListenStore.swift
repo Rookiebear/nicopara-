@@ -203,7 +203,7 @@ final class ListenStore {
             failuresInARow = 0
             updateNowPlaying()
             // Counts the view and adds it to the account's history, as the site's player does.
-            try? await client.reportPlayback(of: info)
+            Task { [client] in try? await client.reportPlayback(of: info) }
         } catch {
             guard token == generation else { return }
             // 通信の問題なら、次の曲も読めない。飛ばさずに止まって待つ。

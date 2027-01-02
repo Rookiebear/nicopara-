@@ -51,6 +51,16 @@ final class PlayerModel {
     private(set) var isBoosted = false
     /// 今の速さ。止まっていれば0。
     var currentRate: Float { isPlaying ? (isBoosted ? boostRate : playbackRate) : 0 }
+    /// 今この瞬間の再生位置。``currentTime`` は0.25秒ごとにしか進まないので、コメントの表示と投稿にはこちらを使う。
+    /// 読み込みやシークが終わるまでは、移る先の位置を返す。
+    var playbackTime: Double {
+        guard !isSeeking, player.currentItem?.status == .readyToPlay else { return currentTime }
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? seconds : currentTime
+    }
+    /// シークを頼んでから終わるまで。この間に届く時刻は、移る前のもののことがある。
+    @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var seekCount = 0
     /// While the user drags the progress bar, time updates from the player are ignored.
     var isScrubbing = false
     private(set) var failure: String?
@@ -84,9 +94,11 @@ final class PlayerModel {
         let item = AVPlayerItem(asset: asset)
         if startAt > 0 {
             item.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), completionHandler: nil)
-            currentTime = startAt
         }
+        currentTime = startAt
         failure = nil
+        isSeeking = false
+        seekCount += 1
         stopWatchingItem()
         itemObservers.append(NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
@@ -134,6 +146,7 @@ final class PlayerModel {
         onEnded = nil
         onPlaybackChange = nil
         stopWatchingItem()
+        pictureInPictureComments?.stop()
         player.pause()
         player.replaceCurrentItem(with: nil)
     }
@@ -224,8 +237,24 @@ final class PlayerModel {
     func seek(to seconds: Double) {
         let target = min(max(0, seconds), duration)
         currentTime = target
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        seekCount += 1
+        // 読み込みが終わる前に、終わりの知らせを付けて頼むと、アプリが落ちることがある。
+        if player.currentItem?.status == .readyToPlay {
+            isSeeking = true
+            let count = seekCount
+            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor in self?.seekEnded(count) }
+            }
+        } else {
+            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
         onPlaybackChange?()
+    }
+
+    /// 続けてシークしたときは、最後の1回が終わるまで待つ。
+    private func seekEnded(_ count: Int) {
+        if count == seekCount { isSeeking = false }
     }
 
     /// Long press began: play at 2x while held (only when already playing, like Bilibili).
@@ -245,7 +274,7 @@ final class PlayerModel {
     }
 
     private func tick(_ time: CMTime) {
-        guard !isScrubbing, time.seconds.isFinite else { return }
+        guard !isScrubbing, !isSeeking, time.seconds.isFinite, player.currentItem?.status == .readyToPlay else { return }
         currentTime = time.seconds
         if abs(currentTime - reportedTime) >= 5 { reportProgress() }
     }

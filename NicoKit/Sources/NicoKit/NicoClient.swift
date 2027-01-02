@@ -45,14 +45,15 @@ public struct NicoClient: Sendable {
         return request
     }
 
-    func sendRaw(_ request: URLRequest) async throws -> (Data, HTTPURLResponse?) {
-        try await send(request)
+    /// `isReading` は、GETでなくても、読み取るだけで何も書き換えない通信。
+    func sendRaw(_ request: URLRequest, isReading: Bool = false) async throws -> (Data, HTTPURLResponse?) {
+        try await send(request, isReading: isReading)
     }
 
-    /// 読み取り(GET)だけは、一時的に失敗したら少し待って1回だけやり直す。
+    /// 読み取りだけは、一時的に失敗したら少し待って1回だけやり直す。
     /// 投稿やいいねなどの書き込みは、届いたかもしれないので、やり直さない。
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse?) {
-        var canRetry = request.httpMethod == "GET"
+    private func send(_ request: URLRequest, isReading: Bool = false) async throws -> (Data, HTTPURLResponse?) {
+        var canRetry = isReading || request.httpMethod == "GET"
         while true {
             do {
                 let (data, response) = try await session.data(for: request)
@@ -123,7 +124,8 @@ public struct NicoClient: Sendable {
         request.setValue(accessRightKey, forHTTPHeaderField: "X-Access-Right-Key")
         request.setValue(Self.baseURL, forHTTPHeaderField: "X-Request-With")
 
-        let (data, response) = try await send(request)
+        // POSTだが、再生用のURLを受け取るだけで、アカウントには何も書き込まない。
+        let (data, response) = try await send(request, isReading: true)
         let headers = (response?.allHeaderFields ?? [:]).reduce(into: [String: String]()) { result, field in
             if let key = field.key as? String, let value = field.value as? String { result[key] = value }
         }

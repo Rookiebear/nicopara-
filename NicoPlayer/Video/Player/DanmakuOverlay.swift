@@ -3,7 +3,7 @@ import NicoKit
 import SwiftUI
 
 /// Draws the video's comments over the picture, Niconico-style: most scroll right to left in
-/// 4 s; `ue` / `shita` ones sit centred at the top / bottom for 3 s. Size and colour follow the
+/// 4 s; `ue` / `shita` ones sit centred at the top / bottom for 3 s (see ``CommentTiming``). Size and colour follow the
 /// comment's commands. Drawn every frame from the player's own clock, so it stays in sync
 /// through seeks, pauses and the long-press 2x.
 ///
@@ -28,8 +28,7 @@ struct DanmakuOverlay: View {
             let frame = timeline.date
             Canvas { context, size in
                 _ = frame
-                let seconds = model.player.currentTime().seconds
-                layout.draw(in: &context, size: size, timeMs: seconds.isFinite ? seconds * 1000 : 0,
+                layout.draw(in: &context, size: size, timeMs: model.playbackTime * 1000,
                             comments: comments, counts: counts, translations: translations, settings: settings)
             }
         }
@@ -57,8 +56,6 @@ struct DanmakuSettings: Equatable {
 /// whole flight. Cleared when the player size changes (inline ↔ fullscreen).
 @MainActor
 final class DanmakuLayout {
-    static let scrollMs = 4000.0
-    static let fixedMs = 3000.0
     /// Lines of medium-size text that fit the height, like the site's player.
     static let lines = 11.0
 
@@ -78,13 +75,16 @@ final class DanmakuLayout {
 
     private var size: CGSize = .zero
     private var layoutKey = ""
-    private var scrollDuration = DanmakuLayout.scrollMs
+    private var scrollDuration = CommentTiming.scrollMs
     private var slots: [String: Slot] = [:]
     /// Last scrolling comment per lane: start time and width.
     private var scrollLanes: [Int: (start: Double, width: CGFloat)] = [:]
     /// Start time of the last fixed comment per lane.
     private var topLanes: [Int: Double] = [:]
     private var bottomLanes: [Int: Double] = [:]
+    /// 同時に出す数の上限を超えて、出さないと決めたコメント。あとで空きができても途中からは出さない。
+    private var skipped: Set<String> = []
+    private var lastTime = 0.0
 
     /// 画面に出す文字1つ分。位置は左上。
     struct Sprite {
@@ -140,8 +140,8 @@ final class DanmakuLayout {
         measure: (_ text: String, _ fontSize: CGFloat, _ isTranslation: Bool) -> CGSize
     ) -> [Sprite] {
         guard size.width > 0, size.height > 0, !comments.isEmpty else { return [] }
-        let scrollMs = Self.scrollMs / max(settings.speed, 0.1)
-        let layoutKey = "\(size.width)x\(size.height)|\(settings.area)|\(scrollMs)"
+        let scrollMs = CommentTiming.scrollMs / max(settings.speed, 0.1)
+        let layoutKey = "\(size.width)x\(size.height)|\(settings.area)|\(scrollMs)|\(settings.maxOnScreen)"
         if layoutKey != self.layoutKey {
             self.layoutKey = layoutKey
             self.size = size
@@ -150,30 +150,29 @@ final class DanmakuLayout {
             scrollLanes = [:]
             topLanes = [:]
             bottomLanes = [:]
+            skipped = []
         }
+        // 別の場面へ移ったら、出すコメントを選び直す。
+        if now < lastTime || now - lastTime > 1000 { skipped = [] }
+        lastTime = now
         let lineHeight = size.height / Self.lines
         // 显示区域: only the top part of the picture gets lanes.
         let laneCount = max(1, Int((Self.lines * settings.area).rounded(.down)))
         let baseFont = max(10, lineHeight * 0.8 * settings.scale)
 
-        // First comment that can still be on screen (comments are sorted by time).
-        var low = 0, high = comments.count
-        while low < high {
-            let mid = (low + high) / 2
-            if Double(comments[mid].vposMs) < now - scrollMs { low = mid + 1 } else { high = mid }
-        }
-
         var sprites: [Sprite] = []
         var drawn = 0
-        var index = low
-        while index < comments.count, drawn < settings.maxOnScreen {
+        for index in CommentTiming.candidates(in: comments, at: now, speed: settings.speed) {
             let comment = comments[index]
-            index += 1
-            let start = Double(comment.vposMs)
-            if start > now { break }
-            let duration = comment.position == .scroll ? scrollMs : Self.fixedMs
+            let range = CommentTiming.range(of: comment, speed: settings.speed)
+            guard range.contains(now), !skipped.contains(comment.id) else { continue }
+            guard drawn < settings.maxOnScreen else {
+                skipped.insert(comment.id)
+                continue
+            }
+            let start = range.lowerBound
+            let duration = range.upperBound - start
             let elapsed = now - start
-            guard elapsed < duration else { continue }
 
             let scale: CGFloat = switch comment.size {
             case .big: 1.4
@@ -239,7 +238,7 @@ final class DanmakuLayout {
             var lanes = comment.position == .top ? topLanes : bottomLanes
             func isFree(_ candidate: Int) -> Bool {
                 guard let last = lanes[candidate], last <= start else { return true }
-                return start - last >= Self.fixedMs
+                return start - last >= CommentTiming.fixedMs
             }
             lane = (0...max(0, laneCount - span)).first { first in (first..<first + span).allSatisfy(isFree) }
             let chosen = lane ?? comment.number % max(1, laneCount - span + 1)

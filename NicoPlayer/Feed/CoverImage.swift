@@ -8,12 +8,16 @@ struct CoverImage: View {
     let url: URL?
     @State private var loaded: (url: URL, image: UIImage)?
 
+    /// スクロールして戻ってきたときに一瞬消えないよう、持っている画像はすぐに出す。
+    private var shown: UIImage? {
+        if let loaded, loaded.url == url { return loaded.image }
+        return url.flatMap { CoverLoader.cached($0) }
+    }
+
     var body: some View {
         Color.clear
             .overlay {
-                if let loaded, loaded.url == url {
-                    Image(uiImage: loaded.image).resizable().scaledToFill()
-                }
+                if let shown { Image(uiImage: shown).resizable().scaledToFill() }
             }
             .clipped()
             .task(id: url) {
@@ -39,19 +43,22 @@ enum CoverLoader {
         let task: Task<UIImage?, Never>
         var waiting = 0
 
-        init(_ url: URL) {
+        init(_ url: URL, trims: Bool) {
             task = Task.detached {
                 guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-                return CoverLoader.trimmed(data)
+                return trims ? CoverLoader.trimmed(data) : CoverLoader.decoded(data)
             }
         }
     }
     private static var downloads: [URL: Download] = [:]
 
-    /// The cover with its bars removed, cached in memory.
-    static func image(for url: URL) async -> UIImage? {
-        if let hit = cache.object(forKey: url as NSURL) { return hit }
-        let download = downloads[url] ?? Download(url)
+    /// もう持っている画像。
+    static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
+
+    /// The cover with its bars removed, cached in memory. アイコンのように切り落とさないものは `trims` をfalseにする。
+    static func image(for url: URL, trims: Bool = true) async -> UIImage? {
+        if let hit = cached(url) { return hit }
+        let download = downloads[url] ?? Download(url, trims: trims)
         downloads[url] = download
         download.waiting += 1
         let image = await withTaskCancellationHandler {
@@ -74,13 +81,20 @@ enum CoverLoader {
         if downloads[url] === download { downloads[url] = nil }
     }
 
+    nonisolated private static func decoded(_ data: Data) -> UIImage? {
+        guard let source = UIImage(data: data) else { return nil }
+        return source.cgImage.map { prepared($0, like: source) } ?? source
+    }
+
     /// 描ける状態にした画像。描くときに展開し直さずに済み、大きいものは縮む。
     nonisolated private static func prepared(_ cg: CGImage, like source: UIImage) -> UIImage {
         let ratio = min(1, CGFloat(maxSide) / CGFloat(max(cg.width, cg.height)))
         let width = max(1, Int(CGFloat(cg.width) * ratio)), height = max(1, Int(CGFloat(cg.height) * ratio))
+        let isOpaque = [CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(cg.alphaInfo)
+        let alpha: CGImageAlphaInfo = isOpaque ? .noneSkipLast : .premultipliedLast
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: alpha.rawValue
         ) else { return UIImage(cgImage: cg, scale: source.scale, orientation: source.imageOrientation) }
         context.interpolationQuality = .high
         context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))

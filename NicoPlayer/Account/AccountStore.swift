@@ -11,6 +11,8 @@ final class AccountStore {
     private(set) var account: Account?
     /// Set while the stored session is being checked or a fresh login is confirmed.
     private(set) var isChecking = false
+    /// 確認している途中のログイン。
+    @ObservationIgnored private var checkingSession: String?
     private(set) var lastError: String?
 
     init() {
@@ -21,16 +23,28 @@ final class AccountStore {
 
     /// Called at launch: confirms the stored session still works and loads the profile.
     func refresh() async {
-        guard client.isLoggedIn else { return }
+        // 起動した直後は何か所かから続けて呼ばれるので、同じログインの確認は1回にまとめる。
+        guard let session = client.userSession, checkingSession != session else { return }
+        checkingSession = session
         isChecking = true
-        defer { isChecking = false }
+        defer {
+            if checkingSession == session {
+                checkingSession = nil
+                isChecking = false
+            }
+        }
         do {
-            account = try await client.me()
+            let account = try await client.me()
+            // 待っている間にログインし直していたら、古いほうの結果は使わない。
+            guard client.userSession == session else { return }
+            self.account = account
             lastError = nil
         } catch let error as NicoError where error.isUnauthorized {
+            guard client.userSession == session else { return }
             logOut()
             lastError = error.localizedDescription
         } catch {
+            guard client.userSession == session else { return }
             // Offline or a server hiccup: keep the session, show the error.
             lastError = error.localizedDescription
         }

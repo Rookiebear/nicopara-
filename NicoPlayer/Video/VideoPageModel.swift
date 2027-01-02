@@ -69,6 +69,8 @@ final class VideoPageModel {
         var isMirrored: Bool
     }
     @ObservationIgnored private var parked: Parked?
+    /// 再生の準備の途中で別の画面へ移った。戻ってきたら、改めて始める。
+    @ObservationIgnored private var startsOnReturn = false
 
     /// 「最後まで再生した」を見張るための値。別のモデルに替わったときと区別する。
     struct EndMark: Equatable {
@@ -109,6 +111,7 @@ final class VideoPageModel {
             player.finish()
             self.player = nil
         }
+        lastShown = nil
         NowPlayingCenter.shared.clear(self)
     }
 
@@ -126,8 +129,8 @@ final class VideoPageModel {
     func load(_ client: NicoClient, autoplay: Bool = true,
               selection: (VideoInfo) -> HLSSelection = { _ in .automatic }, loadNG: Bool = false) async {
         guard !hasLoaded || loadedSession != client.userSession else {
-            // 手放した映像を、止まった状態で読み込み直す。
-            if player == nil, parked != nil { await startPlayback(client, autoplay: false) }
+            // 手放した映像は、止まった状態で読み込み直す。
+            if player == nil, parked != nil || startsOnReturn { await startPlayback(client, autoplay: parked == nil) }
             return
         }
         hasLoaded = true
@@ -140,12 +143,16 @@ final class VideoPageModel {
             likeCount = info.counts.like
             isFollowing = info.isFollowingUploader
         } catch {
-            loadError = error.localizedDescription
+            // 途中で別の画面へ移ったときは、戻ってきたら読み直す。
+            if !Task.isCancelled { loadError = error.localizedDescription }
             hasLoaded = false
             return
         }
         guard let info else { return }
 
+        // コメントなどは、再生の準備を待たずに読み始める。
+        // 読み込みの途中で小窓にしても、取得を続ける。(画面の `.task` は、ページを閉じると取り消される。)
+        let extras = Task { await self.loadExtras(client, info, loadNG: loadNG) }
         if player == nil {
             if parked != nil {
                 await startPlayback(client, autoplay: false)
@@ -155,16 +162,11 @@ final class VideoPageModel {
             }
         }
 
-        // 読み込みの途中で小窓にしても、コメントなどの取得を続ける。
-        // (画面の `.task` は、ページを閉じると取り消される。)
-        await Task { await self.loadExtras(client, info, loadNG: loadNG) }.value
+        await extras.value
     }
 
     private func loadExtras(_ client: NicoClient, _ info: VideoInfo, loadNG: Bool) async {
-        if loadNG, client.isLoggedIn {
-            ngItems = (try? await client.ngSettings()) ?? []
-        }
-        async let comments: Void = loadComments(client, info)
+        async let comments: Void = loadComments(client, info, loadNG: loadNG && client.isLoggedIn)
         async let related: Void = loadRelated(client)
         async let uploader: Void = loadUploader(client, info)
         async let series: Void = loadSeries(client, info)
@@ -226,6 +228,7 @@ final class VideoPageModel {
         guard var info, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
+        startsOnReturn = false
         let parked = self.parked
         do {
             // 時間がたつと再生用の鍵が切れるので、戻ってきたときと、失敗のあとは取り直す。
@@ -234,6 +237,8 @@ final class VideoPageModel {
                 self.info = info
             }
             let playback = try await client.hlsPlayback(for: info, selection: selection)
+            // 受け取ったときには、もう別の画面へ移っていることがある。裏で音が出ないようにする。
+            try Task.checkCancellation()
             let model = PlayerModel(fallbackDuration: info.duration)
             model.boostRate = boostRate
             model.loops = loops
@@ -255,9 +260,16 @@ final class VideoPageModel {
             updateNowPlaying()
             // As the site's player does: count the view and add it to the account's history.
             // 戻ってきて読み直しただけなら、もう一度は数えない。
-            if parked == nil { try? await client.reportPlayback(of: info) }
+            if parked == nil {
+                let watched = info
+                Task { try? await client.reportPlayback(of: watched) }
+            }
         } catch {
-            playError = error.localizedDescription
+            if Task.isCancelled {
+                startsOnReturn = true
+            } else {
+                playError = error.localizedDescription
+            }
         }
     }
 
@@ -281,17 +293,20 @@ final class VideoPageModel {
     /// 画质 / 音质: asks Niconico for a playlist with just that quality (nil = 自动, all of them)
     /// and continues from the same moment.
     func switchQuality(_ client: NicoClient, videoID: String?, audioID: String?) async {
-        guard let info, let player else { return }
+        guard let player else { return }
         let newSelection = HLSSelection(videoID: videoID, audioID: audioID)
         guard newSelection != selection else { return }
-        let position = player.currentTime
-        let wasPlaying = player.isPlaying
         do {
+            // 時間がたつと再生用の鍵が切れるので、取り直してから頼む。
+            let info = try await client.videoInfo(id)
             let playback = try await client.hlsPlayback(for: info, selection: newSelection)
+            guard self.player === player else { return }
+            self.info = info
             selection = newSelection
-            player.load(playback.url, cookies: playback.httpCookies, startAt: position, autoplay: wasPlaying)
+            player.load(playback.url, cookies: playback.httpCookies, startAt: player.currentTime, autoplay: player.isPlaying)
+            actionError = nil
         } catch {
-            playError = error.localizedDescription
+            actionError = "画質や音質を変えられませんでした：\(error.localizedDescription)"
         }
     }
 
@@ -348,7 +363,7 @@ final class VideoPageModel {
         isPosting = true
         defer { isPosting = false }
         do {
-            let posted = try await client.postComment(draft, to: info, at: player.currentTime)
+            let posted = try await client.postComment(draft, to: info, at: player.playbackTime)
             // 一覧と画面のコメントは、再生位置の順に並んでいる。
             let index = comments.firstIndex { $0.vposMs > posted.vposMs } ?? comments.endIndex
             comments.insert(posted, at: index)
@@ -384,9 +399,24 @@ final class VideoPageModel {
         }
     }
 
-    private func loadComments(_ client: NicoClient, _ info: VideoInfo) async {
+    /// コメントを読めなかったとき、もう一度読む。
+    func reloadComments(_ client: NicoClient) async {
+        guard commentsLoaded else { return }
+        commentsLoaded = false
+        commentsError = nil
+        // コメントを読むための鍵も、時間がたつと切れるので取り直す。
+        if let fresh = try? await client.videoInfo(id) { info = fresh }
+        guard let info else { return }
+        await loadComments(client, info, loadNG: false)
+    }
+
+    private func loadComments(_ client: NicoClient, _ info: VideoInfo, loadNG: Bool) async {
+        async let ng = loadNG ? (try? await client.ngSettings()) : nil
+        async let found = client.comments(for: info)
+        // 隠すはずのコメントが一瞬出ないよう、NGの設定を先に入れる。
+        if let items = await ng { ngItems = items }
         do {
-            comments = try await client.comments(for: info)
+            comments = try await found
             commentsError = nil
         } catch {
             commentsError = "コメントを読み込めませんでした：\(error.localizedDescription)"

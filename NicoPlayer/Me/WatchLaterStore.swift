@@ -23,14 +23,17 @@ final class WatchLaterStore {
     func reload(_ client: NicoClient) async {
         resetIfLoginChanged(client)
         guard client.isLoggedIn, !isLoading else { return }
+        let session = session
         isLoading = true
-        defer { isLoading = false }
+        // 待っている間にログインが変わったら、前のログインの結果は入れない。
+        defer { if session == self.session { isLoading = false } }
         do {
             var all: [WatchLaterItem] = []
             var page = 1
             var total = 0
             while page <= 20 {
                 let result = try await client.watchLater(page: page)
+                guard session == self.session else { return }
                 all += result.items
                 total = result.totalCount
                 guard result.hasNext else { break }
@@ -41,6 +44,7 @@ final class WatchLaterStore {
             loaded = true
             error = nil
         } catch {
+            guard session == self.session else { return }
             self.error = error.localizedDescription
         }
     }
@@ -79,6 +83,7 @@ final class WatchLaterStore {
         items = []
         totalCount = 0
         loaded = false
+        isLoading = false
         error = nil
     }
 }

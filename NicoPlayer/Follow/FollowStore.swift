@@ -148,10 +148,13 @@ final class FollowStore {
         _ fetch: () async throws -> ([Item], String?)
     ) async {
         guard !self[keyPath: list].isLoading else { return }
+        let session = session
         self[keyPath: list].isLoading = true
-        defer { self[keyPath: list].isLoading = false }
+        // 待っている間にログインが変わったら、前のログインの結果は入れない。
+        defer { if session == self.session { self[keyPath: list].isLoading = false } }
         do {
             let (items, cursor) = try await fetch()
+            guard session == self.session else { return }
             if reset {
                 self[keyPath: list].items = items
             } else {
@@ -162,6 +165,7 @@ final class FollowStore {
             self[keyPath: list].loaded = true
             self[keyPath: list].error = nil
         } catch {
+            guard session == self.session else { return }
             self[keyPath: list].error = error.localizedDescription
         }
     }

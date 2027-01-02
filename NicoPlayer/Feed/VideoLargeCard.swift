@@ -21,9 +21,7 @@ struct VideoLargeCard: View {
             HStack(alignment: .top, spacing: 0) {
                 VideoLink(id: video.id, queue: queue) {
                     HStack(alignment: .top, spacing: 8) {
-                        AsyncImage(url: video.ownerIconURL) { $0.resizable() } placeholder: { Theme.chip }
-                            .frame(width: 32, height: 32)
-                            .clipShape(.circle)
+                        UserIcon(url: video.ownerIconURL, size: 32)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: video.title)
                                 .font(.body)

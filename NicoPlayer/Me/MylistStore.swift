@@ -18,13 +18,18 @@ final class MylistStore {
     func reload(_ client: NicoClient) async {
         resetIfLoginChanged(client)
         guard client.isLoggedIn, !isLoading else { return }
+        let session = session
         isLoading = true
-        defer { isLoading = false }
+        // 待っている間にログインが変わったら、前のログインの結果は入れない。
+        defer { if session == self.session { isLoading = false } }
         do {
-            mylists = try await client.myMylists().mylists
+            let found = try await client.myMylists().mylists
+            guard session == self.session else { return }
+            mylists = found
             loaded = true
             error = nil
         } catch {
+            guard session == self.session else { return }
             self.error = error.localizedDescription
         }
     }
@@ -59,6 +64,7 @@ final class MylistStore {
         session = client.userSession
         mylists = []
         loaded = false
+        isLoading = false
         error = nil
     }
 }

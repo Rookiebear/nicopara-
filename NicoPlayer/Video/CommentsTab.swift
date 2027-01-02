@@ -56,6 +56,7 @@ struct CommentsPanel: View {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 } else if let error = page.commentsError {
                     Text(error).font(.footnote).foregroundStyle(.red)
+                    Button("再試行") { Task { await page.reloadComments(account.client) } }
                 } else if comments.isEmpty {
                     Text("コメントはまだありません").font(.footnote).foregroundStyle(.secondary)
                 }
